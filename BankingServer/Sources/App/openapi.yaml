@@ -180,12 +180,12 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
   /api/accounts/{id}:
-    parameters:
-      - $ref: "#/components/parameters/AccountID"
     get:
       operationId: getAccount
       summary: Get one account
       tags: [Accounts]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
       responses:
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -200,14 +200,13 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
   /api/accounts/{id}/deposits:
-    parameters:
-      - $ref: "#/components/parameters/AccountID"
     post:
       operationId: createDeposit
       summary: Add money to an account
       description: Safe to repeat with the same `Idempotency-Key`; the money is added only once.
       tags: [Transactions]
       parameters:
+        - $ref: "#/components/parameters/AccountID"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -243,13 +242,12 @@ paths:
         "422":
           $ref: "#/components/responses/KeyReused"
   /api/accounts/{id}/transactions:
-    parameters:
-      - $ref: "#/components/parameters/AccountID"
     get:
       operationId: listTransactions
       summary: Get account history, newest first
       tags: [Transactions]
       parameters:
+        - $ref: "#/components/parameters/AccountID"
         - name: limit
           in: query
           description: Most transactions to return
@@ -279,19 +277,14 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
   /api/accounts/{id}/transactions/{transactionId}/metadata:
-    parameters:
-      - $ref: "#/components/parameters/AccountID"
-      - name: transactionId
-        in: path
-        required: true
-        description: Transaction id
-        schema:
-          type: integer
     get:
       operationId: getTransactionMetadata
       summary: Get a transaction's category and note
       description: Both are empty if they have never been set.
       tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - $ref: "#/components/parameters/TransactionID"
       responses:
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -312,6 +305,9 @@ paths:
         Replaces both values. Spaces and line breaks around them are removed. In a transfer, each side has its own
         metadata, which the other side cannot see.
       tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - $ref: "#/components/parameters/TransactionID"
       requestBody:
         required: true
         content:
@@ -336,8 +332,6 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
   /api/accounts/{id}/events:
-    parameters:
-      - $ref: "#/components/parameters/AccountID"
     get:
       operationId: streamAccountEvents
       summary: Get balance and transaction updates as they happen
@@ -354,6 +348,7 @@ paths:
         This page cannot show a live stream. Use a client such as `curl -N` instead.
       tags: [Transactions]
       parameters:
+        - $ref: "#/components/parameters/AccountID"
         - name: Last-Event-ID
           in: header
           description: Send transactions after this id. Takes priority over `after`.
@@ -431,6 +426,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  # Refer to these from each operation, not from the path: Swagger UI shows those as "any".
   parameters:
     AccountID:
       name: id
@@ -439,6 +435,13 @@ components:
       description: Account id
       schema:
         $ref: "#/components/schemas/UUID"
+    TransactionID:
+      name: transactionId
+      in: path
+      required: true
+      description: Transaction id
+      schema:
+        type: integer
     IdempotencyKey:
       name: Idempotency-Key
       in: header
