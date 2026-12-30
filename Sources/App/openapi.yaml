@@ -1,0 +1,319 @@
+openapi: 3.1.0
+info:
+  title: Banking API
+  version: 1.0.0
+  description: |
+    Accounts, deposits, transfers and transaction history.
+
+    Amounts are whole numbers in the currency's smallest unit (cents for USD).
+servers:
+  - url: /
+    description: The server this document was loaded from
+tags:
+  - name: Accounts
+  - name: Transactions
+  - name: System
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Check that the server is running
+      tags: [System]
+      responses:
+        "200":
+          description: The server is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /api/accounts:
+    get:
+      operationId: listAccounts
+      summary: List all accounts, oldest first
+      tags: [Accounts]
+      responses:
+        "200":
+          description: All accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+    post:
+      operationId: createAccount
+      summary: Create an account with a zero balance
+      tags: [Accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccount"
+      responses:
+        "201":
+          description: The new account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/accounts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: getAccount
+      summary: Get one account
+      tags: [Accounts]
+      responses:
+        "200":
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/accounts/{id}/deposits:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    post:
+      operationId: createDeposit
+      summary: Add money to an account
+      description: Sending the same request twice deposits the money twice.
+      tags: [Transactions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDeposit"
+      responses:
+        "201":
+          description: The deposit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/accounts/{id}/transactions:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: listTransactions
+      summary: Get account history, newest first
+      tags: [Transactions]
+      parameters:
+        - name: limit
+          in: query
+          description: Most transactions to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: before
+          in: query
+          description: Return only transactions older than this id. Pass the last id of one page to get the next.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: One page of transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/transfers:
+    post:
+      operationId: createTransfer
+      summary: Move money between two accounts with the same currency
+      description: |
+        Returns the sender's side of the transfer. A refused transfer changes nothing.
+        Sending the same request twice transfers the money twice.
+      tags: [Transactions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTransfer"
+      responses:
+        "201":
+          description: The sender's transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+components:
+  parameters:
+    AccountID:
+      name: id
+      in: path
+      required: true
+      description: Account id
+      schema:
+        $ref: "#/components/schemas/UUID"
+  responses:
+    BadRequest:
+      description: The request is malformed or a value is out of range
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: The account does not exist
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: Not enough money, different currencies, or the balance limit would be exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ContentTooLarge:
+      description: The request body is too large
+    UnsupportedMediaType:
+      description: The request body is not sent as application/json
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    UUID:
+      type: string
+      format: uuid
+    AmountMinor:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9007199254740991
+      description: Amount in the currency's smallest unit
+      examples: [1000]
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          examples: [ok]
+    CreateAccount:
+      type: object
+      required: [owner, currency]
+      properties:
+        owner:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [Anna]
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          examples: [USD]
+    Account:
+      type: object
+      required: [id, owner, currency, balanceMinor, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        owner:
+          type: string
+        currency:
+          type: string
+        balanceMinor:
+          type: integer
+          format: int64
+          description: Balance in the currency's smallest unit
+        createdAt:
+          type: string
+          format: date-time
+    CreateDeposit:
+      type: object
+      required: [amountMinor]
+      properties:
+        amountMinor:
+          $ref: "#/components/schemas/AmountMinor"
+    CreateTransfer:
+      type: object
+      required: [fromAccountId, toAccountId, amountMinor]
+      properties:
+        fromAccountId:
+          $ref: "#/components/schemas/UUID"
+        toAccountId:
+          $ref: "#/components/schemas/UUID"
+        amountMinor:
+          $ref: "#/components/schemas/AmountMinor"
+    TransactionKind:
+      type: string
+      enum: [deposit, transfer_out, transfer_in]
+    Transaction:
+      type: object
+      required: [id, accountId, kind, amountMinor, balanceAfterMinor, createdAt]
+      properties:
+        id:
+          type: integer
+          description: Increases with every transaction
+        accountId:
+          $ref: "#/components/schemas/UUID"
+        kind:
+          $ref: "#/components/schemas/TransactionKind"
+        amountMinor:
+          type: integer
+          format: int64
+          description: Change in balance; negative for money leaving the account
+        balanceAfterMinor:
+          type: integer
+          format: int64
+        transferId:
+          description: Shared by both sides of a transfer. Absent for deposits.
+          $ref: "#/components/schemas/UUID"
+        counterpartyId:
+          description: The other account in a transfer. Absent for deposits.
+          $ref: "#/components/schemas/UUID"
+        createdAt:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message]
+          properties:
+            message:
+              type: string

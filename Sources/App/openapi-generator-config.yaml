@@ -1,0 +1,10 @@
+generate:
+  - types
+  - server
+accessModifier: internal
+namingStrategy: idiomatic
+additionalImports:
+  - Foundation
+typeOverrides:
+  schemas:
+    UUID: Foundation.UUID

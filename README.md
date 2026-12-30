@@ -1,0 +1,69 @@
+# Banking
+
+HTTP server built with [Hummingbird 2](https://github.com/hummingbird-project/hummingbird).
+
+```sh
+swift run App                                  # http://127.0.0.1:8080
+swift run App --hostname 0.0.0.0 --port 9000 --log-level debug
+swift test
+```
+
+| Method | Path                             | Response                          |
+| ------ | -------------------------------- | --------------------------------- |
+| GET    | `/`                              | HTML home page                    |
+| GET    | `/openapi.yaml`                  | This API as an OpenAPI document   |
+| GET    | `/health`                        | `{"status":"ok"}`                 |
+| GET    | `/api/accounts`                  | All accounts                      |
+| POST   | `/api/accounts`                  | Creates an account                |
+| GET    | `/api/accounts/:id`              | One account                       |
+| POST   | `/api/accounts/:id/deposits`     | Adds money to an account          |
+| POST   | `/api/transfers`                 | Moves money between two accounts  |
+| GET    | `/api/accounts/:id/transactions` | Account history, newest first     |
+
+```sh
+curl -X POST localhost:8080/api/accounts -H 'Content-Type: application/json' -d '{"owner":"Anna","currency":"USD"}'
+curl -X POST localhost:8080/api/accounts/$ID/deposits -H 'Content-Type: application/json' -d '{"amountMinor":1000}'
+curl -X POST localhost:8080/api/transfers -H 'Content-Type: application/json' -d "{\"fromAccountId\":\"$ID\",\"toAccountId\":\"$OTHER\",\"amountMinor\":300}"
+curl "localhost:8080/api/accounts/$ID/transactions?limit=20"
+```
+
+Amounts are whole numbers in the smallest currency unit (cents for USD). Transfers need enough money and
+matching currencies, otherwise they return 409 and change nothing. History returns 50 rows by default
+(`limit` up to 100); pass the last `id` you received as `before` to get the next page.
+
+Change balances only through `Sources/App/Transactions/Ledger.swift`, which keeps them in step with the history.
+
+HTML pages are added in `Sources/App/Application+build.swift`; API routes start in the OpenAPI document.
+
+## OpenAPI
+
+`Sources/App/openapi.yaml` describes the API and is served at `/openapi.yaml`. The server interface is
+generated from it on every build by [swift-openapi-generator](https://github.com/apple/swift-openapi-generator).
+
+To add an endpoint, describe it in `openapi.yaml`, build, then implement the missing method in
+`Sources/App/API/APIHandler.swift`. Limits such as `maxLength` are documentation only; check them in code.
+
+## Database
+
+SQLite through [Fluent](https://github.com/hummingbird-project/hummingbird-fluent). Data is stored in
+`banking.sqlite` in the current directory; use `--database path/to/file.sqlite` to change it.
+
+Migrations run at startup. To change the schema, add a new migration to the end of the list in
+`Sources/App/Database/Database.swift` rather than editing one that has already run.
+`balanceMinor` is in the smallest currency unit (cents for USD).
+
+## HTML pages
+
+Pages are rendered with [swift-mustache](https://github.com/hummingbird-project/swift-mustache).
+Templates live in `Sources/App/Resources/Templates`, and pages inherit from `layout.mustache`.
+Render `name.mustache` from a route with `try templates.page("name", model)`.
+Templates are loaded at startup, so restart with `swift run App` after editing them.
+
+## Troubleshooting
+
+If tests don't see a change to a template or `openapi.yaml`, the test bundle has a stale copy of the
+resources. Delete it and run the tests again:
+
+```sh
+rm -rf .build/out/Products/Debug/AppTests.xctest
+```
