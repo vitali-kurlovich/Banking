@@ -27,7 +27,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         Debug:
-          BANKING_SERVER_URL: http://127.0.0.1:9000
+          BANKING_SERVER_URL: http://127.0.0.1:8080
         Release:
           # Set the real address before releasing. It must use HTTPS.
           BANKING_SERVER_URL: https://banking.example.com
