@@ -12,6 +12,8 @@ extension Transaction: Identifiable {}
 public enum AccountEvent: Sendable, Equatable {
     case transaction(Transaction)
     case balance(Balance)
+    /// A category or note was saved, here or on another device.
+    case metadata(TransactionMetadata)
 }
 
 /// An error response from the server, with the message it sent.

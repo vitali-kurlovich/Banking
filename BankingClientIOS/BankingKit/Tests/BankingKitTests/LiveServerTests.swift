@@ -49,6 +49,10 @@ struct LiveServerTests {
         #expect(model.transactions.map(\.amountMinor) == [300, 200, 100])
         #expect(try await service.account(from.id).balanceMinor == 400)
 
+        // As if saved on another device.
+        _ = try await service.setMetadata(of: model.transactions[1], category: "Gift", note: "")
+        try await waitUntil { model.transactions[1].category == "Gift" }
+
         let history = AccountModel(account: to, service: service, pageSize: 2)
         let loading = Task { await history.follow() }
         defer { loading.cancel() }

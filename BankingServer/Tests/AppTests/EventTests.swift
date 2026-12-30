@@ -96,6 +96,70 @@ import Testing
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func savedMetadataIsSentToItsAccountOnly() async throws {
+        try await withSetup { setup in
+            let anna = try await setup.account()
+            let ben = try await setup.account()
+            let first = try await setup.ledger.deposit(1000, to: anna).requireID()
+            let sent = try await setup.ledger.transfer(300, from: anna, to: ben).requireID()
+            func save(_ id: Int, _ category: String) async throws {
+                try await TransactionMetadata(transactionID: id, category: category, note: "")
+                    .save(replacingOn: setup.fluent.db())
+                setup.changes.notify(anna, ben)
+            }
+            try await save(first, "Before")
+
+            var annas = setup.events(anna).makeAsyncIterator()
+            var bens = setup.events(ben).makeAsyncIterator()
+            #expect(try await !text(annas.next()).contains("event: metadata"))
+            _ = try await bens.next()
+
+            try await save(first, "Salary")
+            let change = try await text(annas.next())
+            #expect(change.contains("id: \(sent)\nevent: metadata\ndata: {\"category\":\"Salary\""))
+            #expect(change.contains("\"transactionId\":\(first)"))
+            #expect(!change.contains("event: balance"))
+            #expect(try await text(bens.next()) == ": keep-alive\n\n")
+
+            // Changes that share one wake-up are all sent, once, in the order they were saved.
+            try await save(sent, "Gift")
+            try await save(first, "Bonus")
+            let both = try await text(annas.next())
+            let categories = both.matches(of: /"category":"(\w+)"/).map { String($0.output.1) }
+            #expect(categories == ["Gift", "Bonus"])
+            setup.changes.notify(anna)
+            #expect(try await text(annas.next()) == ": keep-alive\n\n")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func savingThroughTheAPIAndTheWebWakesStreams() async throws {
+        try await withSetup { setup in
+            let id = try await setup.account()
+            let transaction = try await setup.ledger.deposit(5, to: id).requireID()
+            let auth = AuthService(
+                fluent: setup.fluent, accessTokens: try await AccessTokens(secret: nil), passwordCost: 4)
+            let router = try buildRouter(
+                templates: try await .bundled(), fluent: setup.fluent, auth: auth, changes: setup.changes,
+                cookie: SessionCookie(secure: false))
+            try await Application(router: router).test(.router) { client in
+                let anna = try await SignedInClient(client)
+                var events = setup.events(id).makeAsyncIterator()
+                _ = try await events.next()
+                let api = try await anna.execute(
+                    uri: "/api/accounts/\(id)/transactions/\(transaction)/metadata", method: .put,
+                    body: ByteBuffer(string: #"{"category":"Api","note":""}"#))
+                #expect(api.status == .ok)
+                #expect(try await text(events.next()).contains(#""category":"Api""#))
+                let web = try await anna.execute(
+                    uri: "/accounts/\(id)/transactions/\(transaction)", method: .post,
+                    headers: [.contentType: "application/x-www-form-urlencoded"],
+                    body: ByteBuffer(string: "category=Web&note="))
+                #expect(web.status == .seeOther)
+                #expect(try await text(events.next()).contains(#""category":"Web""#))
+            }
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func streamEndsWhenAccessEnds() async throws {
         try await withSetup { setup in
             let id = try await setup.account()

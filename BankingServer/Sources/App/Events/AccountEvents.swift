@@ -8,6 +8,9 @@ import ServiceLifecycle
 ///
 /// Sends a `transaction` event for each new transaction, then a `balance` event. The first chunk always has the
 /// current balance. Event ids are transaction ids, so a client can continue from the last one it received.
+///
+/// Sends a `metadata` event when a category or note is saved. Only saves made after the first chunk are sent, because
+/// event ids say nothing about them. A client that reloads its transactions after the first chunk misses none.
 struct AccountEvents: AsyncSequence, Sendable {
     typealias Element = ArraySlice<UInt8>
 
@@ -46,6 +49,7 @@ struct AccountEvents: AsyncSequence, Sendable {
         let events: AccountEvents
         var wakeUps: AsyncCancelOnGracefulShutdownSequence<AsyncStream<Void>>.AsyncIterator
         private var lastID: Int?
+        private var lastRevision: Int?
         private var started = false
         private var hasMore = false
 
@@ -62,6 +66,13 @@ struct AccountEvents: AsyncSequence, Sendable {
             guard try await events.isAuthorized() else { return nil }
 
             let db = events.fluent.db()
+            // Read before the transactions, so a save in between is sent rather than missed.
+            let afterRevision: Int
+            if let lastRevision {
+                afterRevision = lastRevision
+            } else {
+                afterRevision = try await TransactionMetadata.latestRevision(on: db)
+            }
             let after: Int
             if let lastID {
                 after = lastID
@@ -75,7 +86,10 @@ struct AccountEvents: AsyncSequence, Sendable {
                 .sort(\.$id)
                 .limit(AccountEvents.batchSize)
                 .all()
-            hasMore = transactions.count == AccountEvents.batchSize
+            let metadata = try await TransactionMetadata.changes(
+                in: events.accountID, after: afterRevision, limit: AccountEvents.batchSize, on: db)
+            lastRevision = metadata.last?.revision ?? afterRevision
+            hasMore = transactions.count == AccountEvents.batchSize || metadata.count == AccountEvents.batchSize
             let newest = try transactions.last?.requireID() ?? after
             lastID = newest
 
@@ -83,12 +97,15 @@ struct AccountEvents: AsyncSequence, Sendable {
             for transaction in try await Components.Schemas.Transaction.list(transactions, on: db) {
                 text += try Self.event("transaction", id: transaction.id, transaction)
             }
+            for metadata in metadata {
+                text += try Self.event("metadata", id: newest, Components.Schemas.TransactionMetadata(metadata))
+            }
             if !started || !transactions.isEmpty {
                 guard let account = try await Account.find(events.accountID, on: db) else { return nil }
                 text += try Self.event(
                     "balance", id: newest,
                     Components.Schemas.Balance(balanceMinor: account.balanceMinor, currency: account.currency))
-            } else {
+            } else if metadata.isEmpty {
                 text = ": keep-alive\n\n"
             }
             started = true

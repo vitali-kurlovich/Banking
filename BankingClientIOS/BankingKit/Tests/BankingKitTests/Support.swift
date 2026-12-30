@@ -26,7 +26,10 @@ final class FakeServer: ClientTransport {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         log.withLock { $0.append(request) }
         let (status, text) = try await handler(request)
-        let headers: HTTPFields = [.contentType: "application/json", .init("Idempotency-Replayed")!: "false"]
+        let isStream = request.path?.hasSuffix("/events") == true
+        let headers: HTTPFields = [
+            .contentType: isStream ? "text/event-stream" : "application/json", .init("Idempotency-Replayed")!: "false",
+        ]
         return (HTTPResponse(status: .init(code: status), headerFields: headers), HTTPBody(text))
     }
 

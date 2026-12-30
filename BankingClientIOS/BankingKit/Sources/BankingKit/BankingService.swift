@@ -142,7 +142,8 @@ public struct BankingService: Sendable {
         }
     }
 
-    /// Transactions after `lastID` and balances, as they happen. Ends when the token expires; call again to continue.
+    /// Transactions after `lastID`, balances and metadata, as they happen. Metadata saved before connecting is not sent.
+    /// Ends when the token expires; call again to continue.
     func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error> {
         let body = try await unwrappingErrors {
             try await client.streamAccountEvents(path: .init(id: id), headers: .init(lastEventID: lastID)).ok.body
@@ -160,6 +161,8 @@ public struct BankingService: Sendable {
                             continuation.yield(.transaction(try decoder.decode(Transaction.self, from: data)))
                         case "balance":
                             continuation.yield(.balance(try decoder.decode(Balance.self, from: data)))
+                        case "metadata":
+                            continuation.yield(.metadata(try decoder.decode(TransactionMetadata.self, from: data)))
                         default: continue
                         }
                     }
