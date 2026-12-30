@@ -11,6 +11,8 @@ swift test
 | Method | Path                             | Response                          |
 | ------ | -------------------------------- | --------------------------------- |
 | GET    | `/`                              | HTML home page                    |
+| GET    | `/accounts`                      | Accounts page                     |
+| GET    | `/accounts/:id`                  | Deposit, transfer and history     |
 | GET    | `/openapi.yaml`                  | This API as an OpenAPI document   |
 | GET    | `/health`                        | `{"status":"ok"}`                 |
 | GET    | `/api/accounts`                  | All accounts                      |
@@ -33,7 +35,7 @@ matching currencies, otherwise they return 409 and change nothing. History retur
 
 Change balances only through `Sources/App/Transactions/Ledger.swift`, which keeps them in step with the history.
 
-HTML pages are added in `Sources/App/Application+build.swift`; API routes start in the OpenAPI document.
+HTML pages are added in `Sources/App/Web/WebController.swift`; API routes start in the OpenAPI document.
 
 ## OpenAPI
 

@@ -1,0 +1,28 @@
+{{<layout}}
+{{$title}}Accounts – Banking{{/title}}
+{{$content}}
+    <h1>Accounts</h1>
+    {{^accounts}}
+    <p class="muted">No accounts yet. Create the first one below.</p>
+    {{/accounts}}
+    <table>
+      <thead><tr><th>Owner</th><th class="number">Balance</th></tr></thead>
+      <tbody>
+        {{#accounts}}
+        <tr><td><a href="/accounts/{{id}}">{{owner}}</a></td><td class="number">{{balance}}</td></tr>
+        {{/accounts}}
+      </tbody>
+    </table>
+    <section class="forms">
+      <section>
+        <h2>New account</h2>
+        <form method="post" action="/accounts">
+          {{#error}}<p class="error" role="alert">{{.}}</p>{{/error}}
+          <label>Owner <input name="owner" value="{{owner}}" maxlength="100" required></label>
+          <label>Currency code <input name="currency" value="{{currency}}" maxlength="3" required></label>
+          <button>Create account</button>
+        </form>
+      </section>
+    </section>
+{{/content}}
+{{/layout}}

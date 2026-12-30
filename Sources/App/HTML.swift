@@ -5,10 +5,11 @@ import Mustache
 /// HTML page returned from a route handler.
 struct HTML: ResponseGenerator {
     let html: String
+    var status: HTTPResponse.Status = .ok
 
     func response(from request: Request, context: some RequestContext) throws -> Response {
         Response(
-            status: .ok,
+            status: status,
             headers: [.contentType: "text/html; charset=utf-8"],
             body: .init(byteBuffer: ByteBuffer(string: html))
         )
@@ -29,10 +30,10 @@ extension MustacheLibrary {
     }
 
     /// Render a template as an HTML page. `{{value}}` is HTML-escaped; `{{{value}}}` is not.
-    func page(_ name: String, _ model: Any) throws -> HTML {
+    func page(_ name: String, _ model: Any, status: HTTPResponse.Status = .ok) throws -> HTML {
         guard let html = render(model, withTemplate: name) else {
             throw TemplateError(description: "Template '\(name)' not found")
         }
-        return HTML(html: html)
+        return HTML(html: html, status: status)
     }
 }

@@ -44,9 +44,11 @@ func buildRouter(templates: MustacheLibrary, fluent: Fluent) throws -> Router<Ap
     router.get("/") { _, _ in
         try templates.page("home", HomePage(title: "Banking", message: "Banking server is running"))
     }
+    let ledger = Ledger(fluent: fluent)
+    WebController(templates: templates, fluent: fluent, ledger: ledger).addRoutes(to: router)
 
     // Every route in openapi.yaml, including /health.
-    try APIHandler(fluent: fluent, ledger: Ledger(fluent: fluent)).registerHandlers(
+    try APIHandler(fluent: fluent, ledger: ledger).registerHandlers(
         on: router.group().add(middleware: APIErrorMiddleware()),
         configuration: .init(jsonEncodingOptions: [.sortedKeys, .withoutEscapingSlashes])
     )

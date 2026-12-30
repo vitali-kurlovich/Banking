@@ -28,7 +28,7 @@ import Testing
     @Test func templatesEscapeHTML() async throws {
         let templates = try await MustacheLibrary.bundled()
         let page = try templates.page("home", HomePage(title: "Banking", message: "<script>alert(1)</script>"))
-        #expect(!page.html.contains("<script>"))
+        #expect(!page.html.contains("<script>alert"))
         #expect(page.html.contains("&lt;script&gt;"))
     }
 

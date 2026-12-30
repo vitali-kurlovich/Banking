@@ -1,0 +1,52 @@
+{{<layout}}
+{{$title}}{{owner}} – Banking{{/title}}
+{{$content}}
+    <h1>{{owner}}</h1>
+    <p class="balance">{{balance}}</p>
+    <p class="muted">Account {{id}}</p>
+    {{#notice}}<p class="notice" role="status">{{.}}</p>{{/notice}}
+    <div class="forms">
+      <section>
+        <h2>Deposit</h2>
+        <form method="post" action="/accounts/{{id}}/deposits">
+          {{#depositError}}<p class="error" role="alert">{{.}}</p>{{/depositError}}
+          <label>Amount in {{currency}}
+            <input name="amount" value="{{depositAmount}}" inputmode="decimal" placeholder="{{amountExample}}" autocomplete="off" required></label>
+          <button>Deposit</button>
+        </form>
+      </section>
+      <section>
+        <h2>Transfer</h2>
+        <form method="post" action="/accounts/{{id}}/transfers">
+          {{#transferError}}<p class="error" role="alert">{{.}}</p>{{/transferError}}
+          <label>To
+            <select name="to" required>
+              <option value="">Choose a {{currency}} account</option>
+              {{#recipients}}
+              <option value="{{id}}"{{#selected}} selected{{/selected}}>{{label}}</option>
+              {{/recipients}}
+            </select></label>
+          <label>Amount in {{currency}}
+            <input name="amount" value="{{transferAmount}}" inputmode="decimal" placeholder="{{amountExample}}" autocomplete="off" required></label>
+          <button>Transfer</button>
+        </form>
+        {{^recipients}}<p class="muted">There are no other {{currency}} accounts to transfer to.</p>{{/recipients}}
+      </section>
+    </div>
+    <section>
+      <h2>Transactions</h2>
+      {{^transactions}}
+      <p class="muted">No transactions to show.</p>
+      {{/transactions}}
+      <div class="scroll"><table>
+        <thead><tr><th>Date</th><th>Description</th><th class="number">Amount</th><th class="number">Balance</th></tr></thead>
+        <tbody>
+          {{#transactions}}
+          <tr><td class="date">{{date}}</td><td>{{description}}</td><td class="number{{#incoming}} in{{/incoming}}">{{amount}}</td><td class="number">{{balance}}</td></tr>
+          {{/transactions}}
+        </tbody>
+      </table></div>
+      {{#older}}<p><a href="?before={{.}}">Older transactions</a></p>{{/older}}
+    </section>
+{{/content}}
+{{/layout}}
