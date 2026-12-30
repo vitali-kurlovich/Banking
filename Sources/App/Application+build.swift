@@ -21,6 +21,7 @@ func buildApplication(
     let templates = try await MustacheLibrary.bundled()
     let accessTokens = try await AccessTokens(secret: jwtSecret)
     let fluent = await buildDatabase(database, logger: logger)
+    let changes = AccountChanges()
     let auth = AuthService(
         fluent: fluent,
         accessTokens: accessTokens,
@@ -35,13 +36,14 @@ func buildApplication(
             templates: templates,
             fluent: fluent,
             auth: auth,
+            changes: changes,
             cookie: SessionCookie(secure: secureCookies)
         ),
         configuration: .init(
             address: .hostname(hostname, port: port),
             serverName: "Banking"
         ),
-        services: [fluent],
+        services: [fluent, changes],
         logger: logger
     )
     app.beforeServerStarts {
@@ -58,6 +60,7 @@ func buildRouter(
     templates: MustacheLibrary,
     fluent: Fluent,
     auth: AuthService,
+    changes: AccountChanges,
     cookie: SessionCookie
 ) throws -> Router<AppRequestContext> {
     let router = Router(context: AppRequestContext.self)
@@ -74,8 +77,9 @@ func buildRouter(
         return try templates.page("home", page)
     }
     LoginController(templates: templates, auth: auth, cookie: cookie).addRoutes(to: web)
-    let ledger = Ledger(fluent: fluent)
-    WebController(templates: templates, fluent: fluent, ledger: ledger).addRoutes(to: web)
+    let ledger = Ledger(fluent: fluent, changes: changes)
+    WebController(templates: templates, auth: auth, cookie: cookie, fluent: fluent, ledger: ledger)
+        .addRoutes(to: web)
 
     // Every route in openapi.yaml, including /health.
     try APIHandler(fluent: fluent, ledger: ledger, auth: auth).registerHandlers(

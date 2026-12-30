@@ -14,10 +14,12 @@ struct Ledger: Sendable {
     static let maxBalanceMinor: Int64 = 9_007_199_254_740_991
 
     let fluent: Fluent
+    /// Told about changes only after they are saved.
+    let changes: AccountChanges
 
     func deposit(_ amount: Int64, to accountID: UUID) async throws -> AccountTransaction {
         try validate(amount)
-        return try await fluent.db().transaction { db in
+        let transaction = try await fluent.db().transaction { db in
             let account = try await credit(amount, to: accountID, currency: nil, on: db)
             let transaction = AccountTransaction(
                 accountID: accountID,
@@ -28,6 +30,8 @@ struct Ledger: Sendable {
             try await transaction.create(on: db)
             return transaction
         }
+        changes.notify(accountID)
+        return transaction
     }
 
     /// Returns the sender's side of the transfer.
@@ -36,7 +40,7 @@ struct Ledger: Sendable {
         guard senderID != recipientID else {
             throw HTTPError(.badRequest, message: "Cannot transfer to the same account")
         }
-        return try await fluent.db().transaction { db in
+        let transaction = try await fluent.db().transaction { db in
             let sender = try await debit(amount, from: senderID, on: db)
             let recipient = try await credit(amount, to: recipientID, currency: sender.currency, on: db)
             let transferID = UUID()
@@ -60,6 +64,8 @@ struct Ledger: Sendable {
             try await incoming.create(on: db)
             return outgoing
         }
+        changes.notify(senderID, recipientID)
+        return transaction
     }
 
     /// Newest first. Pass the last `id` of one page as `before` to get the next page.

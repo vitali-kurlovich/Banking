@@ -1,5 +1,6 @@
 import FluentKit
 import Foundation
+import HTTPTypes
 import Hummingbird
 import HummingbirdFluent
 import Mustache
@@ -9,6 +10,8 @@ struct WebController: Sendable {
     private static let pageSize = 25
 
     let templates: MustacheLibrary
+    let auth: AuthService
+    let cookie: SessionCookie
     let fluent: Fluent
     let ledger: Ledger
 
@@ -18,6 +21,7 @@ struct WebController: Sendable {
             .get(use: accounts)
             .post(use: createAccount)
             .get(":id", use: account)
+            .get(":id/events", use: events)
             .post(":id/deposits", use: deposit)
             .post(":id/transfers", use: transfer)
     }
@@ -77,6 +81,29 @@ struct WebController: Sendable {
             }
         let before = request.uri.queryParameters["before"].flatMap { Int($0) }
         return try await accountPage(try await findAccount(context), context, before: before, notice: notice)
+    }
+
+    /// Keeps an open account page up to date. Sends the same events as the API.
+    @Sendable func events(_ request: Request, context: AppRequestContext) async throws -> Response {
+        let account = try await findAccount(context)
+        guard let token = cookie.token(in: request) else {
+            throw HTTPError(.unauthorized, message: "Sign in to continue")
+        }
+        // Browsers send the header when they reconnect; the page sets the parameter for its first connection.
+        let after = request.headers[.lastEventID].flatMap { Int($0) }
+            ?? request.uri.queryParameters["after"].flatMap { Int($0) }
+        let events = AccountEvents(
+            accountID: try account.requireID(),
+            fluent: fluent,
+            changes: ledger.changes,
+            after: after,
+            isAuthorized: { [auth] in try await auth.user(forToken: token) != nil }
+        )
+        return Response(
+            status: .ok,
+            headers: AccountEvents.headers,
+            body: .init(asyncSequence: events.map { ByteBuffer(bytes: $0) })
+        )
     }
 
     @Sendable func deposit(_ request: Request, context: AppRequestContext) async throws -> Response {
@@ -164,6 +191,7 @@ struct WebController: Sendable {
                     balance: Money.format(transaction.balanceAfterMinor, currency: currency)
                 )
             },
+            newest: before == nil ? String(try history.first?.requireID() ?? 0) : nil,
             older: history.count > Self.pageSize ? try shown.last.map { String(try $0.requireID()) } : nil,
             userEmail: user.email
         )
@@ -257,7 +285,13 @@ struct AccountPage {
     /// The user's other accounts in the same currency, offered as suggestions.
     let ownAccounts: [OwnAccount]
     let transactions: [Row]
+    /// Id of the latest transaction shown, or nil on older pages. Live updates continue from here.
+    let newest: String?
     /// Id to continue from, when there are older transactions.
     let older: String?
     let userEmail: String?
+}
+
+extension HTTPField.Name {
+    static let lastEventID = Self("Last-Event-ID")!
 }

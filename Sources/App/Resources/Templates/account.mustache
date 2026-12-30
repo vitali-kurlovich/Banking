@@ -2,7 +2,7 @@
 {{$title}}{{owner}} – Banking{{/title}}
 {{$content}}
     <h1>{{owner}}</h1>
-    <p class="balance">{{balance}}</p>
+    <p class="balance" id="balance" aria-live="polite">{{balance}}</p>
     <p class="muted">Account ID: {{id}}</p>
     {{#notice}}<p class="notice" role="status">{{.}}</p>{{/notice}}
     <div class="forms">
@@ -33,7 +33,7 @@
         <p class="muted">Pick one of your own {{currency}} accounts, or paste the account ID someone gave you.</p>
       </section>
     </div>
-    <section>
+    <section id="transactions">
       <h2>Transactions</h2>
       {{^transactions}}
       <p class="muted">No transactions to show.</p>
@@ -48,5 +48,29 @@
       </table></div>
       {{#older}}<p><a href="?before={{.}}">Older transactions</a></p>{{/older}}
     </section>
+    <script>
+      // Show new transactions as they happen. Only the balance and the list are replaced, so forms keep their text.
+      (() => {
+        let source, timer, after = "{{newest}}";
+        const refresh = async () => {
+          const response = await fetch(location.href);
+          if (!response.ok || response.redirected) return;
+          const page = new DOMParser().parseFromString(await response.text(), "text/html");
+          for (const id of ["balance", "transactions"]) {
+            document.getElementById(id).replaceChildren(...page.getElementById(id).childNodes);
+          }
+        };
+        const connect = () => {
+          source?.close();
+          source = new EventSource("/accounts/{{id}}/events" + (after && "?after=" + after));
+          source.addEventListener("balance", event => { after = event.lastEventId; });
+          source.addEventListener("transaction", () => { clearTimeout(timer); timer = setTimeout(refresh, 100); });
+        };
+        // Browsers allow only a few connections per site, so hidden tabs give theirs up and catch up later.
+        const update = () => document.hidden ? source?.close() : connect();
+        document.addEventListener("visibilitychange", update);
+        update();
+      })();
+    </script>
 {{/content}}
 {{/layout}}

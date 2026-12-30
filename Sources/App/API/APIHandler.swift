@@ -2,6 +2,7 @@ import FluentKit
 import Foundation
 import Hummingbird
 import HummingbirdFluent
+import OpenAPIRuntime
 
 /// Implements the operations in `openapi.yaml`. `APIProtocol` is generated from that file at build time,
 /// so an operation that is in the document but not here is a compile error.
@@ -97,6 +98,24 @@ struct APIHandler: APIProtocol {
         _ = try await ownAccount(input.path.id)
         let history = try await ledger.history(of: input.path.id, limit: limit, before: input.query.before)
         return .ok(.init(body: .json(try history.map(Components.Schemas.Transaction.init))))
+    }
+
+    func streamAccountEvents(
+        _ input: Operations.StreamAccountEvents.Input
+    ) async throws -> Operations.StreamAccountEvents.Output {
+        let current = try APIAuth.require()
+        let account = try await ownAccount(input.path.id)
+        let events = AccountEvents(
+            accountID: try account.requireID(),
+            fluent: fluent,
+            changes: ledger.changes,
+            after: input.headers.lastEventID ?? input.query.after,
+            isAuthorized: { [auth] in try await auth.authenticate(accessToken: current.token) != nil }
+        )
+        return .ok(.init(
+            headers: .init(cacheControl: "no-store"),
+            body: .textEventStream(HTTPBody(events, length: .unknown, iterationBehavior: .single))
+        ))
     }
 
     /// Every operation on an account must go through this check.

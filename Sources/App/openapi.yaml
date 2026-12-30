@@ -268,6 +268,53 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/accounts/{id}/events:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: streamAccountEvents
+      summary: Get balance and transaction updates as they happen
+      description: |
+        A stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) that stays
+        open. The current balance is sent first. After each change come:
+
+        - `transaction`: the new transaction, as a `Transaction`
+        - `balance`: the new balance, as a `Balance`
+
+        Each event's id is a transaction id. To continue after a lost connection, send the last id you received as
+        `Last-Event-ID` or `after`. The stream ends when the token expires or you sign out; reconnect with a new token.
+
+        This page cannot show a live stream. Use a client such as `curl -N` instead.
+      tags: [Transactions]
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          description: Send transactions after this id. Takes priority over `after`.
+          schema:
+            type: integer
+        - name: after
+          in: query
+          description: Send transactions after this id. Without it, only new ones are sent.
+          schema:
+            type: integer
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: The event stream
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/transfers:
     post:
       operationId: createTransfer
@@ -431,6 +478,16 @@ components:
         createdAt:
           type: string
           format: date-time
+    Balance:
+      type: object
+      required: [balanceMinor, currency]
+      properties:
+        balanceMinor:
+          type: integer
+          format: int64
+          description: Balance in the currency's smallest unit
+        currency:
+          type: string
     CreateDeposit:
       type: object
       required: [amountMinor]

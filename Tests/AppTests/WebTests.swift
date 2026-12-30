@@ -81,7 +81,7 @@ import Testing
             #expect(transfer.status == .seeOther)
 
             let annaPage = try await browser.get("\(anna)?done=transfer").html
-            #expect(annaPage.contains(#"<p class="balance">1,000.00 USD</p>"#))
+            #expect(annaPage.contains(#"aria-live="polite">1,000.00 USD</p>"#))
             #expect(annaPage.contains("Transfer to Ben"))
             #expect(annaPage.contains("-0.50 USD"))
             #expect(annaPage.contains("Transfer complete."))

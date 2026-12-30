@@ -26,6 +26,7 @@ swift test
 | POST   | `/api/accounts/:id/deposits`     | Adds money to an account          |
 | POST   | `/api/transfers`                 | Moves money between two accounts  |
 | GET    | `/api/accounts/:id/transactions` | Account history, newest first     |
+| GET    | `/api/accounts/:id/events`       | Live balance and transactions     |
 
 Everything under `/api` except register, login and refresh needs a token:
 
@@ -48,6 +49,22 @@ matching currencies, otherwise they return 409 and change nothing. History retur
 Change balances only through `Sources/App/Transactions/Ledger.swift`, which keeps them in step with the history.
 
 HTML pages are added in `Sources/App/Web/WebController.swift`; API routes start in the OpenAPI document.
+
+## Live updates
+
+`/api/accounts/:id/events` sends server-sent events: `balance` on connecting, then `transaction` and `balance` after
+every deposit or transfer. The account page uses the same events to update itself.
+
+```sh
+curl -N localhost:8080/api/accounts/$ID/events -H "Authorization: Bearer $TOKEN"
+```
+
+Event ids are transaction ids. After a lost connection, send the last one as `Last-Event-ID` or `?after=` to receive
+what was missed. Streams end when the token expires or the user signs out. If you put a proxy in front of the
+server, turn off response buffering for these paths.
+
+Updates are instant for changes made by the same server process. Changes made by another process using the same
+database appear within 15 seconds.
 
 ## Login
 

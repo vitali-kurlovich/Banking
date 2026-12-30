@@ -9,6 +9,7 @@ struct APIAuth: Sendable {
 
     let user: CurrentUser
     let sessionID: UUID
+    let token: String
 
     static func require() throws -> APIAuth {
         guard let current else { throw unauthorized }
@@ -44,7 +45,7 @@ struct APIAuthMiddleware: ServerMiddleware {
         else {
             throw APIAuth.unauthorized
         }
-        return try await APIAuth.$current.withValue(APIAuth(user: user, sessionID: sessionID)) {
+        return try await APIAuth.$current.withValue(APIAuth(user: user, sessionID: sessionID, token: token)) {
             try await next(request, body, metadata)
         }
     }
