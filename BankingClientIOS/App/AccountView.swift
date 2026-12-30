@@ -1,0 +1,87 @@
+import BankingKit
+import SwiftUI
+
+struct AccountView: View {
+    private enum Sheet: String, Identifiable {
+        case deposit, transfer
+        var id: Self { self }
+    }
+
+    private let service: BankingService
+    @State private var model: AccountModel
+    @State private var sheet: Sheet?
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(account: Account, service: BankingService) {
+        self.service = service
+        _model = State(initialValue: AccountModel(account: account, service: service))
+    }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Money.format(model.account.balanceMinor, currency: model.account.currency))
+                        .font(.largeTitle.bold().monospacedDigit())
+                        .contentTransition(.numericText())
+                        .accessibilityIdentifier("balance")
+                    Label(model.isLive ? "Live" : "Connecting…", systemImage: "circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(model.isLive ? .green : .secondary)
+                }
+                Button("Deposit", systemImage: "plus.circle") { sheet = .deposit }
+                Button("Transfer", systemImage: "arrow.left.arrow.right.circle") { sheet = .transfer }
+            } footer: {
+                if let problem = model.problem { Text(problem).foregroundStyle(.red) }
+            }
+            Section("History") {
+                if model.hasLoaded, model.transactions.isEmpty {
+                    Text("No transactions yet").foregroundStyle(.secondary)
+                }
+                ForEach(model.transactions) { transaction in
+                    TransactionRow(transaction: transaction, currency: model.account.currency)
+                }
+                if model.hasMore {
+                    Button("Show older") { Task { await model.loadMore() } }
+                }
+            }
+        }
+        .animation(.default, value: model.transactions.first?.id)
+        .navigationTitle(model.account.owner)
+        .toolbar {
+            // Others need the id to send money here.
+            ShareLink("Share account ID", item: model.account.id.uuidString)
+        }
+        // The system cuts connections of apps in the background, so close ours and catch up on return.
+        .task(id: scenePhase == .background) {
+            if scenePhase != .background { await model.follow() }
+        }
+        .sheet(item: $sheet) { sheet in
+            PaymentView(account: model.account, isTransfer: sheet == .transfer, service: service)
+        }
+    }
+}
+
+private struct TransactionRow: View {
+    let transaction: BankingKit.Transaction
+    let currency: String
+
+    var body: some View {
+        LabeledContent {
+            Text(Money.format(transaction.amountMinor, currency: currency, showPlus: true))
+                .monospacedDigit()
+                .foregroundStyle(transaction.amountMinor > 0 ? .green : .primary)
+        } label: {
+            Text(title)
+            Text(transaction.createdAt, format: .dateTime.day().month().year().hour().minute())
+        }
+    }
+
+    private var title: LocalizedStringKey {
+        switch transaction.kind {
+        case .deposit: "Deposit"
+        case .transferIn: "Transfer received"
+        case .transferOut: "Transfer sent"
+        }
+    }
+}
