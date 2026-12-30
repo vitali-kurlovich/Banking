@@ -57,6 +57,11 @@ final class AccountTransaction: Model, @unchecked Sendable {
         self.transferID = transferID
         self.counterpartyID = counterpartyID
     }
+
+    /// Returns nil if the transaction belongs to another account. Check first that the account is the user's.
+    static func find(_ id: Int, in accountID: UUID, on db: any Database) async throws -> AccountTransaction? {
+        try await query(on: db).filter(\.$id == id).filter(\.$accountID == accountID).first()
+    }
 }
 
 struct CreateTransactions: AsyncMigration {

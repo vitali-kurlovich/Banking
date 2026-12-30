@@ -16,6 +16,7 @@ swift test
 | GET    | `/login`, `/register`            | Sign in or create a user          |
 | GET    | `/accounts`                      | Accounts page                     |
 | GET    | `/accounts/:id`                  | Deposit, transfer and history     |
+| GET    | `/accounts/:id/transactions/:transactionId` | Edit a transaction's category and note |
 | GET    | `/docs`                          | API documentation (Swagger UI)    |
 | GET    | `/openapi.yaml`                  | This API as an OpenAPI document   |
 | GET    | `/health`                        | `{"status":"ok"}`                 |

@@ -24,6 +24,8 @@ struct WebController: Sendable {
             .get(":id/events", use: events)
             .post(":id/deposits", use: deposit)
             .post(":id/transfers", use: transfer)
+            .get(":id/transactions/:transactionId", use: metadata)
+            .post(":id/transactions/:transactionId", use: saveMetadata)
     }
 
     // MARK: - Accounts list
@@ -77,6 +79,7 @@ struct WebController: Sendable {
             case "account": "Account created."
             case "deposit": "Deposit complete."
             case "transfer": "Transfer complete."
+            case "metadata": "Category and note saved."
             case "repeat": "This payment was already made, so it was not sent again."
             default: nil
             }
@@ -168,10 +171,11 @@ struct WebController: Sendable {
             .filter(\.$id != id)
             .sort(\.$owner)
             .all()
-        let counterparties = try await Account.query(on: fluent.db())
-            .filter(\.$id ~~ Set(shown.compactMap(\.counterpartyID)))
+        let names = try await counterpartyNames(shown)
+        let metadata = try await TransactionMetadata.query(on: fluent.db())
+            .filter(\.$transactionID ~~ shown.map { try $0.requireID() })
             .all()
-        let names = Dictionary(uniqueKeysWithValues: try counterparties.map { (try $0.requireID(), $0.owner) })
+        let metadataByID = Dictionary(uniqueKeysWithValues: metadata.map { ($0.transactionID, $0) })
 
         let decimals = Money.decimals(for: currency)
         let page = AccountPage(
@@ -189,17 +193,15 @@ struct WebController: Sendable {
             transferAmount: transfer?.amount ?? "",
             transferError: transferError?.body,
             ownAccounts: try ownAccounts.map { .init(id: try $0.requireID().uuidString, owner: $0.owner) },
-            transactions: shown.map { transaction in
-                let other = transaction.counterpartyID.flatMap { names[$0] } ?? "another account"
-                let description =
-                    switch transaction.kind {
-                    case .deposit: "Deposit"
-                    case .transferOut: "Transfer to \(other)"
-                    case .transferIn: "Transfer from \(other)"
-                    }
+            transactions: try shown.map { transaction in
+                let transactionID = try transaction.requireID()
+                let metadata = metadataByID[transactionID]
                 return .init(
+                    editPath: "/accounts/\(id)/transactions/\(transactionID)" + (before.map { "?before=\($0)" } ?? ""),
                     date: transaction.createdAt.map(Self.format) ?? "",
-                    description: description,
+                    description: Self.describe(transaction, names),
+                    category: metadata.flatMap { $0.category.isEmpty ? nil : $0.category },
+                    note: metadata.flatMap { $0.note.isEmpty ? nil : $0.note },
                     amount: Money.format(transaction.amountMinor, currency: currency, showPlus: true),
                     incoming: transaction.amountMinor > 0,
                     balance: Money.format(transaction.balanceAfterMinor, currency: currency)
@@ -212,7 +214,89 @@ struct WebController: Sendable {
         return try templates.page("account", page, status: (depositError ?? transferError)?.status ?? .ok)
     }
 
+    // MARK: - Category and note
+
+    @Sendable func metadata(_ request: Request, context: AppRequestContext) async throws -> HTML {
+        let account = try await findAccount(context)
+        let transaction = try await findTransaction(context, in: account)
+        let saved = try await TransactionMetadata.find(transactionID: transaction.requireID(), on: fluent.db())
+        let form = MetadataForm(
+            category: saved?.category ?? "",
+            note: saved?.note ?? "",
+            before: request.uri.queryParameters["before"].flatMap { Int($0) }
+        )
+        return try await metadataPage(account, transaction, context, form: form)
+    }
+
+    @Sendable func saveMetadata(_ request: Request, context: AppRequestContext) async throws -> Response {
+        let account = try await findAccount(context)
+        let transaction = try await findTransaction(context, in: account)
+        let form = try await request.decodeForm(MetadataForm.self, context: context)
+        do {
+            let metadata = try Components.Schemas.SetTransactionMetadata(
+                category: form.category,
+                // Browsers send line breaks as CRLF.
+                note: form.note.replacing("\r\n", with: "\n")
+            ).validated(for: transaction.requireID())
+            try await metadata.save(replacingOn: fluent.db())
+            let page = form.before.map { "before=\($0)&" } ?? ""
+            return .redirect(to: "/accounts/\(try account.requireID())?\(page)done=metadata", type: .normal)
+        } catch let error as HTTPError where error.status.code < 500 {
+            return try await metadataPage(account, transaction, context, form: form, error: error)
+                .response(from: request, context: context)
+        }
+    }
+
+    private func metadataPage(
+        _ account: Account,
+        _ transaction: AccountTransaction,
+        _ context: AppRequestContext,
+        form: MetadataForm,
+        error: HTTPError? = nil
+    ) async throws -> HTML {
+        let accountPath = "/accounts/\(try account.requireID())"
+        let page = MetadataPage(
+            action: "\(accountPath)/transactions/\(try transaction.requireID())",
+            back: accountPath + (form.before.map { "?before=\($0)" } ?? ""),
+            description: Self.describe(transaction, try await counterpartyNames([transaction])),
+            amount: Money.format(transaction.amountMinor, currency: account.currency, showPlus: true),
+            date: transaction.createdAt.map(Self.format) ?? "",
+            category: form.category,
+            note: form.note,
+            before: form.before.map { String($0) },
+            error: error?.body,
+            userEmail: try context.requireUser().email
+        )
+        return try templates.page("transaction", page, status: error?.status ?? .ok)
+    }
+
     // MARK: - Helpers
+
+    private func findTransaction(_ context: AppRequestContext, in account: Account) async throws -> AccountTransaction {
+        guard let id = context.parameters.get("transactionId", as: Int.self),
+            let transaction = try await AccountTransaction.find(id, in: account.requireID(), on: fluent.db())
+        else {
+            throw HTTPError(.notFound, message: "This transaction does not exist.")
+        }
+        return transaction
+    }
+
+    /// Owners of the other accounts in these transactions, by account id.
+    private func counterpartyNames(_ transactions: some Sequence<AccountTransaction>) async throws -> [UUID: String] {
+        let accounts = try await Account.query(on: fluent.db())
+            .filter(\.$id ~~ Set(transactions.compactMap(\.counterpartyID)))
+            .all()
+        return Dictionary(uniqueKeysWithValues: try accounts.map { (try $0.requireID(), $0.owner) })
+    }
+
+    private static func describe(_ transaction: AccountTransaction, _ names: [UUID: String]) -> String {
+        let other = transaction.counterpartyID.flatMap { names[$0] } ?? "another account"
+        return switch transaction.kind {
+        case .deposit: "Deposit"
+        case .transferOut: "Transfer to \(other)"
+        case .transferIn: "Transfer from \(other)"
+        }
+    }
 
     private func findAccount(_ context: AppRequestContext) async throws -> Account {
         let user = try context.requireUser()
@@ -257,6 +341,13 @@ struct TransferForm: Decodable {
     let amount: String
 }
 
+struct MetadataForm: Decodable {
+    let category: String
+    let note: String
+    /// The page of the history to return to.
+    let before: Int?
+}
+
 // MARK: - Page models
 
 struct AccountsPage {
@@ -280,8 +371,11 @@ struct AccountPage {
     }
 
     struct Row {
+        let editPath: String
         let date: String
         let description: String
+        let category: String?
+        let note: String?
         let amount: String
         let incoming: Bool
         let balance: String
@@ -308,6 +402,19 @@ struct AccountPage {
     let newest: String?
     /// Id to continue from, when there are older transactions.
     let older: String?
+    let userEmail: String?
+}
+
+struct MetadataPage {
+    let action: String
+    let back: String
+    let description: String
+    let amount: String
+    let date: String
+    let category: String
+    let note: String
+    let before: String?
+    let error: String?
     let userEmail: String?
 }
 

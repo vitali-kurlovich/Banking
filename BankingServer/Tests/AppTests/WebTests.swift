@@ -171,7 +171,78 @@ import Testing
             #expect(first.contains("26.00 USD</td>"))
             let second = try await browser.get("\(anna)\(link)").html
             #expect(second.contains(#"<td class="number">1.00 USD</td>"#))
-            #expect(!second.contains("?before="))
+            #expect(!second.contains("Older transactions"))
+        }
+    }
+
+    /// The edit page of the newest transaction shown.
+    private func editPath(_ html: String) throws -> String {
+        String(try #require(html.firstMatch(of: /href="(\/accounts\/[^"]+\/transactions\/[^"]+)"/)).output.1)
+    }
+
+    @Test func categoryAndNoteAreEdited() async throws {
+        try await withBrowser { browser in
+            let anna = try await browser.account("Anna")
+            _ = try await browser.post("\(anna)/deposits", "amount=5")
+            let path = try editPath(try await browser.get(anna).html)
+            #expect(try await browser.get(path).html.contains("Deposit, +5.00 USD"))
+
+            let saved = try await browser.post(path, "category=Food&note=one%0D%0A%3Cb%3Etwo")
+            #expect(saved.status == .seeOther)
+            #expect(saved.location == "\(anna)?done=metadata")
+            let page = try await browser.get(try #require(saved.location)).html
+            #expect(page.contains("Category and note saved."))
+            #expect(page.contains("<strong>Food</strong>"))
+            #expect(page.contains("one\n&lt;b&gt;two</div>"))
+            let form = try await browser.get(path).html
+            #expect(form.contains(#"value="Food""#))
+            #expect(form.contains(">one\n&lt;b&gt;two</textarea>"))
+
+            #expect(try await browser.post(path, "category=&note=").status == .seeOther)
+            #expect(try await !browser.get(anna).html.contains("Food"))
+        }
+    }
+
+    @Test func invalidCategoryKeepsWhatWasTyped() async throws {
+        try await withBrowser { browser in
+            let anna = try await browser.account("Anna")
+            _ = try await browser.post("\(anna)/deposits", "amount=5")
+            let path = try editPath(try await browser.get(anna).html)
+            let long = String(repeating: "a", count: 51)
+            let page = try await browser.post(path, "category=\(long)&note=Lunch")
+            #expect(page.status == .badRequest)
+            #expect(page.html.contains("category must be at most 50 characters"))
+            #expect(page.html.contains(long))
+            #expect(page.html.contains(">Lunch</textarea>"))
+        }
+    }
+
+    @Test func editingReturnsToTheSamePageOfHistory() async throws {
+        try await withBrowser { browser in
+            let anna = try await browser.account("Anna")
+            for _ in 0..<26 { _ = try await browser.post("\(anna)/deposits", "amount=1") }
+            let link = try #require(try await browser.get(anna).html.firstMatch(of: /\?before=(\d+)/)).output
+            let path = try editPath(try await browser.get("\(anna)\(link.0)").html)
+            #expect(path.hasSuffix(link.0))
+            #expect(try await browser.get(path).html.contains(#"name="before" value="\#(link.1)""#))
+            let saved = try await browser.post(path, "category=Food&note=&before=\(link.1)")
+            #expect(saved.location == "\(anna)\(link.0)&done=metadata")
+        }
+    }
+
+    @Test func othersTransactionsCannotBeEdited() async throws {
+        try await testApplication().test(.router) { client in
+            let anna = Browser(client: try await SignedInClient(client))
+            let eve = Browser(client: try await SignedInClient(client, email: "eve@example.com"))
+            let annas = try await anna.account("Anna")
+            let eves = try await eve.account("Eve")
+            _ = try await anna.post("\(annas)/deposits", "amount=5")
+            let path = try editPath(try await anna.get(annas).html)
+            for path in [path, "\(eves)/transactions/\(id(path))", "\(eves)/transactions/nope"] {
+                #expect(try await eve.get(path).status == .notFound)
+                #expect(try await eve.post(path, "category=Stolen&note=").status == .notFound)
+            }
+            #expect(try await !anna.get(annas).html.contains("Stolen"))
         }
     }
 

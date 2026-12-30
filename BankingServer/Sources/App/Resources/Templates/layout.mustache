@@ -28,7 +28,7 @@
     .forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 1rem; }
     .forms > section { margin: 0; border: 1px solid var(--line); border-radius: .5rem; padding: 1rem; }
     label { display: block; margin-bottom: .75rem; }
-    input, select { display: block; width: 100%; margin-top: .25rem; padding: .5rem; font: inherit;
+    input, select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .5rem; font: inherit;
       border: 1px solid var(--muted); border-radius: .375rem; }
     button { font: inherit; font-weight: 600; padding: .5rem 1rem; border: 0; border-radius: .375rem;
       background: var(--accent); color: var(--on-accent); cursor: pointer; }
@@ -41,6 +41,7 @@
     th, td { text-align: left; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--line); }
     td { overflow-wrap: anywhere; }
     .number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: 0; padding-left: .75rem; }
+    .note { white-space: pre-line; }
     .date { white-space: nowrap; }
     .in { color: var(--good); }
   </style>

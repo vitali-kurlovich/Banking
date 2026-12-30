@@ -113,7 +113,7 @@ struct APIHandler: APIProtocol {
         _ input: Operations.GetTransactionMetadata.Input
     ) async throws -> Operations.GetTransactionMetadata.Output {
         let id = try await ownTransaction(input.path.transactionId, in: input.path.id)
-        let metadata = try await TransactionMetadata.query(on: fluent.db()).filter(\.$transactionID == id).first()
+        let metadata = try await TransactionMetadata.find(transactionID: id, on: fluent.db())
         return .ok(.init(body: .json(.init(metadata ?? .init(transactionID: id, category: "", note: "")))))
     }
 
@@ -156,11 +156,9 @@ struct APIHandler: APIProtocol {
     /// Checks that the account is the user's and that the transaction belongs to it. Returns the transaction's id.
     private func ownTransaction(_ id: Int, in accountID: UUID) async throws -> Int {
         _ = try await ownAccount(accountID)
-        let transaction = try await AccountTransaction.query(on: fluent.db())
-            .filter(\.$id == id)
-            .filter(\.$accountID == accountID)
-            .first()
-        guard let transaction else { throw HTTPError(.notFound, message: "Transaction not found") }
+        guard let transaction = try await AccountTransaction.find(id, in: accountID, on: fluent.db()) else {
+            throw HTTPError(.notFound, message: "Transaction not found")
+        }
         return try transaction.requireID()
     }
 }

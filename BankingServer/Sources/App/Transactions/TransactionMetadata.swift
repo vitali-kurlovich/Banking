@@ -31,6 +31,10 @@ final class TransactionMetadata: Model, @unchecked Sendable {
         self.note = note
     }
 
+    static func find(transactionID: Int, on db: any Database) async throws -> TransactionMetadata? {
+        try await query(on: db).filter(\.$transactionID == transactionID).first()
+    }
+
     /// Creates the row or replaces the existing one, in one statement so that simultaneous requests cannot collide.
     func save(replacingOn db: any Database) async throws {
         let now = Date()
