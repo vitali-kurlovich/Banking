@@ -1,4 +1,3 @@
-import Foundation
 import Hummingbird
 import HummingbirdFluent
 import Logging
@@ -85,14 +84,7 @@ func buildRouter(
         middlewares: [APIAuthMiddleware(auth: auth)]
     )
 
-    let document = try openAPIDocument()
-    router.get("/openapi.yaml") { _, _ in
-        Response(
-            status: .ok,
-            headers: [.contentType: "application/yaml"],
-            body: .init(byteBuffer: document)
-        )
-    }
+    try DocsController().addRoutes(to: router)
     return router
 }
 
@@ -100,11 +92,4 @@ struct HomePage {
     let title: String
     let message: String
     var userEmail: String? = nil
-}
-
-private func openAPIDocument() throws -> ByteBuffer {
-    guard let url = Bundle.module.url(forResource: "openapi", withExtension: "yaml") else {
-        throw CocoaError(.fileNoSuchFile)
-    }
-    return ByteBuffer(bytes: try Data(contentsOf: url))
 }

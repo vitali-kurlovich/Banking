@@ -25,6 +25,22 @@ import Testing
     }
 
     @Test(arguments: [
+        ("/docs", "text/html; charset=utf-8", "/docs/init.js"),
+        ("/docs/init.js", "text/javascript; charset=utf-8", "/openapi.yaml"),
+        ("/docs/swagger-ui.css", "text/css; charset=utf-8", ".swagger-ui"),
+        ("/docs/swagger-ui-bundle.js", "text/javascript; charset=utf-8", "SwaggerUIBundle"),
+    ])
+    func docsAreServed(path: String, contentType: String, content: String) async throws {
+        try await testApplication().test(.router) { client in
+            let response = try await client.execute(uri: path, method: .get)
+            #expect(response.status == .ok)
+            #expect(response.headers[.contentType] == contentType)
+            #expect(response.headers[.contentSecurityPolicy]?.contains("default-src 'self'") == true)
+            #expect(String(buffer: response.body).contains(content))
+        }
+    }
+
+    @Test(arguments: [
         (#"{"owner":"Anna"}"#, "currency is required"),
         (#"{"owner":1,"currency":"USD"}"#, "owner has the wrong type"),
         (#"{"owner":"","currency":"USD"}"#, "owner must be 1 to 100 characters"),

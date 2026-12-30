@@ -14,6 +14,7 @@ swift test
 | GET    | `/login`, `/register`            | Sign in or create a user          |
 | GET    | `/accounts`                      | Accounts page                     |
 | GET    | `/accounts/:id`                  | Deposit, transfer and history     |
+| GET    | `/docs`                          | API documentation (Swagger UI)    |
 | GET    | `/openapi.yaml`                  | This API as an OpenAPI document   |
 | GET    | `/health`                        | `{"status":"ok"}`                 |
 | POST   | `/api/register`, `/api/login`    | Returns a JWT and refresh token   |
@@ -77,6 +78,11 @@ Use `--secure-cookies` when the site is served over HTTPS.
 
 `Sources/App/openapi.yaml` describes the API and is served at `/openapi.yaml`. The server interface is
 generated from it on every build by [swift-openapi-generator](https://github.com/apple/swift-openapi-generator).
+
+Documentation is generated from the same file at `/docs`, so it needs no separate step: edit `openapi.yaml`
+and restart. To try requests there, run `login`, copy `token` from the response, and paste it under **Authorize**.
+Swagger UI 5.36.0 is bundled in `Sources/App/Resources/Docs`, so the page loads nothing from other sites. To
+update it, replace `swagger-ui.css` and `swagger-ui-bundle.js` with the ones from the `swagger-ui-dist` package.
 
 To add an endpoint, describe it in `openapi.yaml`, build, then implement the missing method in
 `Sources/App/API/APIHandler.swift`. Limits such as `maxLength` are documentation only; check them in code.

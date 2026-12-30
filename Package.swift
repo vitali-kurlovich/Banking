@@ -38,7 +38,7 @@ let package = Package(
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "SQLKit", package: "sql-kit"),
             ],
-            resources: [.copy("Resources/Templates"), .copy("openapi.yaml")],
+            resources: [.copy("Resources/Docs"), .copy("Resources/Templates"), .copy("openapi.yaml")],
             plugins: [.plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator")]
         ),
         .testTarget(
