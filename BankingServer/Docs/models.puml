@@ -1,0 +1,100 @@
+@startuml models
+' The server's database models. Update this when a migration changes a table.
+' Render with: plantuml -tsvg Docs/models.puml
+title Banking server: database models
+
+hide circle
+hide methods
+skinparam nodesep 70
+skinparam ranksep 60
+
+' Required fields are marked with *. Names are the Swift properties; the table is under each title.
+
+entity "User\n<size:11>users</size>" as User {
+  * id : UUID {PK}
+  --
+  * email : String {unique}
+  * passwordHash : String
+  createdAt : Date
+}
+
+entity "Session\n<size:11>sessions</size>" as Session {
+  * id : UUID {PK}
+  --
+  * tokenHash : String {unique}
+  * userID : UUID {FK}
+  * expiresAt : Date
+}
+
+entity "Account\n<size:11>accounts</size>" as Account {
+  * id : UUID {PK}
+  --
+  * owner : String
+  userID : UUID {FK}
+  * currency : String
+  * balanceMinor : Int64
+  createdAt : Date
+}
+
+entity "AccountTransaction\n<size:11>transactions</size>" as Transaction {
+  * id : Int {PK}
+  --
+  * accountID : UUID {FK}
+  * kind : Kind
+  * amountMinor : Int64
+  * balanceAfterMinor : Int64
+  transferID : UUID
+  counterpartyID : UUID {FK}
+  createdAt : Date
+}
+
+enum "AccountTransaction.Kind" as Kind {
+  deposit
+  transferOut = "transfer_out"
+  transferIn = "transfer_in"
+}
+
+entity "TransactionMetadata\n<size:11>transaction_metadata</size>" as Metadata {
+  * id : Int {PK}
+  --
+  * transactionID : Int {FK, unique}
+  * category : String
+  * note : String
+  * updateDate : Date
+  * revision : Int
+}
+
+entity "PaymentKey\n<size:11>payment_keys</size>" as PaymentKey {
+  * user_id : UUID {FK}
+  * key : String
+  --
+  * request : String
+  transaction_id : Int {FK}
+  * created_at : Date
+}
+
+User |o--o{ Account : owns
+User ||--o{ Session : signs in with
+User ||--o{ PaymentKey : sends
+Account ||--o{ Transaction : "  history"
+Account |o--o{ Transaction : "  counterparty"
+Transaction ||--o| Metadata : described by
+Transaction |o--o| PaymentKey : paid with
+Transaction ..> Kind
+
+note left of Account
+  userID is empty for accounts
+  created before login existed.
+end note
+
+note bottom of Transaction
+  A transfer adds two rows, one per
+  account, with the same transferID.
+end note
+
+note bottom of PaymentKey
+  Written with SQL, not a Fluent model,
+  so these are column names.
+  (user_id, key) is unique.
+end note
+@enduml
