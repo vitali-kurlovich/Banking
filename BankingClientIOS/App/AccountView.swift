@@ -73,7 +73,9 @@ struct AccountView: View {
             case .deposit: PaymentView(account: model.account, isTransfer: false, service: service)
             case .transfer: PaymentView(account: model.account, isTransfer: true, service: service)
             case .metadata(let transaction):
-                MetadataView(transaction: transaction, currency: model.account.currency, service: service)
+                MetadataView(transaction: transaction, currency: model.account.currency, service: service) {
+                    model.apply($0)
+                }
             }
         }
     }
@@ -82,6 +84,7 @@ struct AccountView: View {
 struct TransactionRow: View {
     let transaction: BankingKit.Transaction
     let currency: String
+    var showsMetadata = true
 
     var body: some View {
         LabeledContent {
@@ -90,7 +93,14 @@ struct TransactionRow: View {
                 .foregroundStyle(transaction.amountMinor > 0 ? .green : .primary)
         } label: {
             Text(title)
-            Text(transaction.createdAt, format: .dateTime.day().month().year().hour().minute())
+            // One view, because each further view in a label is drawn fainter than the last.
+            VStack(alignment: .leading) {
+                if showsMetadata {
+                    if let category = transaction.category { Text(category).bold() }
+                    if let note = transaction.note { Text(note).lineLimit(2) }
+                }
+                Text(transaction.createdAt, format: .dateTime.day().month().year().hour().minute())
+            }
         }
     }
 

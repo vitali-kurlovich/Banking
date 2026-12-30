@@ -81,7 +81,7 @@ struct APIHandler: APIProtocol {
         let payment = try await ledger.deposit(body.amountMinor, to: input.path.id, key: key)
         return .created(.init(
             headers: .init(idempotencyReplayed: payment.isRepeat),
-            body: .json(try .init(payment.transaction))
+            body: .json(try await response(payment.transaction))
         ))
     }
 
@@ -93,7 +93,7 @@ struct APIHandler: APIProtocol {
             body.amountMinor, from: body.fromAccountId, to: body.toAccountId, key: key)
         return .created(.init(
             headers: .init(idempotencyReplayed: payment.isRepeat),
-            body: .json(try .init(payment.transaction))
+            body: .json(try await response(payment.transaction))
         ))
     }
 
@@ -106,7 +106,7 @@ struct APIHandler: APIProtocol {
         }
         _ = try await ownAccount(input.path.id)
         let history = try await ledger.history(of: input.path.id, limit: limit, before: input.query.before)
-        return .ok(.init(body: .json(try history.map(Components.Schemas.Transaction.init))))
+        return .ok(.init(body: .json(try await Components.Schemas.Transaction.list(history, on: fluent.db()))))
     }
 
     func getTransactionMetadata(
@@ -151,6 +151,12 @@ struct APIHandler: APIProtocol {
             throw HTTPError(.notFound, message: "Account not found")
         }
         return account
+    }
+
+    /// A repeated payment returns the original transaction, which may have a category and note by now.
+    private func response(_ transaction: AccountTransaction) async throws -> Components.Schemas.Transaction {
+        let metadata = try await TransactionMetadata.find(transactionID: transaction.requireID(), on: fluent.db())
+        return try .init(transaction, metadata: metadata)
     }
 
     /// Checks that the account is the user's and that the transaction belongs to it. Returns the transaction's id.
@@ -206,7 +212,12 @@ extension Components.Schemas.Account {
 }
 
 extension Components.Schemas.Transaction {
-    init(_ transaction: AccountTransaction) throws {
+    static func list(_ transactions: [AccountTransaction], on db: any Database) async throws -> [Self] {
+        let metadata = try await TransactionMetadata.find(for: transactions, on: db)
+        return try transactions.map { try .init($0, metadata: metadata[$0.requireID()]) }
+    }
+
+    init(_ transaction: AccountTransaction, metadata: TransactionMetadata?) throws {
         self.init(
             id: try transaction.requireID(),
             accountId: transaction.accountID,
@@ -215,7 +226,9 @@ extension Components.Schemas.Transaction {
             balanceAfterMinor: transaction.balanceAfterMinor,
             transferId: transaction.transferID,
             counterpartyId: transaction.counterpartyID,
-            createdAt: try required(transaction.createdAt, "transactions.created_at")
+            createdAt: try required(transaction.createdAt, "transactions.created_at"),
+            category: metadata?.category.nilIfEmpty,
+            note: metadata?.note.nilIfEmpty
         )
     }
 }

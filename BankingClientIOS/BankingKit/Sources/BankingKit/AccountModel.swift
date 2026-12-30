@@ -64,6 +64,14 @@ public final class AccountModel {
         problem = nil
     }
 
+    /// Shows a category and note that were just saved.
+    public func apply(_ metadata: TransactionMetadata) {
+        guard let index = transactions.firstIndex(where: { $0.id == metadata.transactionId }) else { return }
+        // The server leaves empty values out of transactions.
+        transactions[index].category = metadata.category.isEmpty ? nil : metadata.category
+        transactions[index].note = metadata.note.isEmpty ? nil : metadata.note
+    }
+
     func apply(_ event: AccountEvent) {
         switch event {
         case .transaction(let transaction):

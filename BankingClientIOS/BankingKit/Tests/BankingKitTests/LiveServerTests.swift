@@ -30,6 +30,7 @@ struct LiveServerTests {
         #expect(metadata.note == "June")
         #expect(metadata.updateDate != nil)
         #expect(try await service.metadata(of: first) == metadata)
+        #expect(try await service.transactions(of: from.id).map(\.category) == ["Salary"])
         await #expect(throws: APIError(status: 400, message: "category must be at most 50 characters")) {
             try await service.setMetadata(of: first, category: String(repeating: "a", count: 51), note: "")
         }

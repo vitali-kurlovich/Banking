@@ -35,6 +35,15 @@ final class TransactionMetadata: Model, @unchecked Sendable {
         try await query(on: db).filter(\.$transactionID == transactionID).first()
     }
 
+    /// Metadata of the given transactions, by transaction id. Those without any are left out.
+    static func find(
+        for transactions: some Sequence<AccountTransaction>, on db: any Database
+    ) async throws -> [Int: TransactionMetadata] {
+        let ids = try transactions.map { try $0.requireID() }
+        let found = try await query(on: db).filter(\.$transactionID ~~ ids).all()
+        return Dictionary(uniqueKeysWithValues: found.map { ($0.transactionID, $0) })
+    }
+
     /// Creates the row or replaces the existing one, in one statement so that simultaneous requests cannot collide.
     func save(replacingOn db: any Database) async throws {
         let now = Date()
@@ -48,6 +57,10 @@ final class TransactionMetadata: Model, @unchecked Sendable {
         ).run()
         updateDate = now
     }
+}
+
+extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 struct CreateTransactionMetadata: AsyncMigration {

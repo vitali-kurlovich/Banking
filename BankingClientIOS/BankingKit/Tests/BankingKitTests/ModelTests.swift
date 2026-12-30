@@ -76,5 +76,10 @@ struct ModelTests {
         model.apply(.balance(.init(balanceMinor: 100, currency: "USD")))
         #expect(model.transactions.map(\.id) == [7])
         #expect(model.account.balanceMinor == 100)
+
+        model.apply(TransactionMetadata(transactionId: 7, category: "Food", note: ""))
+        model.apply(TransactionMetadata(transactionId: 8, category: "Other", note: ""))
+        #expect(model.transactions.map(\.category) == ["Food"])
+        #expect(model.transactions.map(\.note) == [nil])
     }
 }

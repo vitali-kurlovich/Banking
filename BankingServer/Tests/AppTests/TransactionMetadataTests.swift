@@ -66,6 +66,27 @@ import Testing
         }
     }
 
+    @Test func isIncludedInTransactions() async throws {
+        try await testApplication().test(.router) { client in
+            let api = TransactionTests.API(client: try await SignedInClient(client))
+            let account = try await api.account(balance: 100)
+            let key: HTTPFields = [.init("Idempotency-Key")!: "same"]
+            func deposit() async throws -> Components.Schemas.Transaction {
+                let response = try await api.client.execute(
+                    uri: "/api/accounts/\(account)/deposits", method: .post, headers: key,
+                    body: ByteBuffer(string: #"{"amountMinor":5}"#))
+                return try api.decode(Components.Schemas.Transaction.self, response)
+            }
+            let id = try await deposit().id
+            #expect(try await put(api, path(account, id), category: "Food", note: "").status == .ok)
+
+            let history = try await api.history(account)
+            #expect(history.map(\.category) == ["Food", nil])
+            #expect(history.map(\.note) == [nil, nil])
+            #expect(try await deposit().category == "Food")
+        }
+    }
+
     @Test func lengthIsLimited() async throws {
         try await testApplication().test(.router) { client in
             let api = TransactionTests.API(client: try await SignedInClient(client))

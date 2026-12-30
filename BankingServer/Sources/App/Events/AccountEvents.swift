@@ -80,9 +80,8 @@ struct AccountEvents: AsyncSequence, Sendable {
             lastID = newest
 
             var text = started ? "" : "retry: 3000\n\n"
-            for transaction in transactions {
-                text += try Self.event(
-                    "transaction", id: try transaction.requireID(), Components.Schemas.Transaction(transaction))
+            for transaction in try await Components.Schemas.Transaction.list(transactions, on: db) {
+                text += try Self.event("transaction", id: transaction.id, transaction)
             }
             if !started || !transactions.isEmpty {
                 guard let account = try await Account.find(events.accountID, on: db) else { return nil }

@@ -172,10 +172,7 @@ struct WebController: Sendable {
             .sort(\.$owner)
             .all()
         let names = try await counterpartyNames(shown)
-        let metadata = try await TransactionMetadata.query(on: fluent.db())
-            .filter(\.$transactionID ~~ shown.map { try $0.requireID() })
-            .all()
-        let metadataByID = Dictionary(uniqueKeysWithValues: metadata.map { ($0.transactionID, $0) })
+        let metadataByID = try await TransactionMetadata.find(for: shown, on: fluent.db())
 
         let decimals = Money.decimals(for: currency)
         let page = AccountPage(
@@ -200,8 +197,8 @@ struct WebController: Sendable {
                     editPath: "/accounts/\(id)/transactions/\(transactionID)" + (before.map { "?before=\($0)" } ?? ""),
                     date: transaction.createdAt.map(Self.format) ?? "",
                     description: Self.describe(transaction, names),
-                    category: metadata.flatMap { $0.category.isEmpty ? nil : $0.category },
-                    note: metadata.flatMap { $0.note.isEmpty ? nil : $0.note },
+                    category: metadata?.category.nilIfEmpty,
+                    note: metadata?.note.nilIfEmpty,
                     amount: Money.format(transaction.amountMinor, currency: currency, showPlus: true),
                     incoming: transaction.amountMinor > 0,
                     balance: Money.format(transaction.balanceAfterMinor, currency: currency)

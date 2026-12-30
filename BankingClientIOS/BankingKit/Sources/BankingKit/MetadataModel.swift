@@ -11,7 +11,8 @@ public final class MetadataModel {
         /// `problem` says why the last save failed.
         case editing(problem: String?)
         case saving
-        case saved
+        /// With the values as the server saved them.
+        case saved(TransactionMetadata)
     }
 
     /// The server's limits, in characters.
@@ -70,8 +71,7 @@ public final class MetadataModel {
         guard canSave else { return }
         state = .saving
         do {
-            _ = try await service.setMetadata(of: transaction, category: category, note: note)
-            state = .saved
+            state = .saved(try await service.setMetadata(of: transaction, category: category, note: note))
         } catch {
             state = .editing(problem: error.localizedDescription)
         }
