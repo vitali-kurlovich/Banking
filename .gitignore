@@ -5,3 +5,5 @@
 .env
 *.sqlite
 *.sqlite-*
+# Rendered from the .puml files
+BankingServer/Docs/*.svg
