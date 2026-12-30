@@ -1,0 +1,37 @@
+import Foundation
+
+public typealias Account = Components.Schemas.Account
+public typealias Transaction = Components.Schemas.Transaction
+public typealias TransactionMetadata = Components.Schemas.TransactionMetadata
+public typealias Balance = Components.Schemas.Balance
+typealias Tokens = Components.Schemas.Session
+
+extension Account: Identifiable {}
+extension Transaction: Identifiable {}
+
+public enum AccountEvent: Sendable, Equatable {
+    case transaction(Transaction)
+    case balance(Balance)
+}
+
+/// An error response from the server, with the message it sent.
+public struct APIError: LocalizedError, Equatable {
+    public let status: Int
+    public let message: String
+
+    public var errorDescription: String? { message }
+}
+
+/// There is no session, or the server no longer accepts it. The user has to sign in again.
+public struct SignedOutError: LocalizedError {
+    public init() {}
+
+    public var errorDescription: String? { "Your session has ended. Sign in again." }
+}
+
+extension Error {
+    /// True if the work was stopped on purpose, so there is nothing to show the user.
+    public var isCancellation: Bool {
+        self is CancellationError || (self as? URLError)?.code == .cancelled
+    }
+}

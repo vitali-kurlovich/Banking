@@ -1,0 +1,682 @@
+openapi: 3.1.0
+info:
+  title: Banking API
+  version: 1.0.0
+  description: |
+    Accounts, deposits, transfers and transaction history.
+
+    Amounts are whole numbers in the currency's smallest unit (cents for USD).
+
+    Register or log in to get a token, then send it as `Authorization: Bearer <token>`.
+    The token is a JWT that lasts 15 minutes. Use the refresh token to get a new one without logging in again.
+    You can only see and spend from your own accounts.
+security:
+  - bearerAuth: []
+servers:
+  - url: /
+    description: The server this document was loaded from
+tags:
+  - name: Login
+  - name: Accounts
+  - name: Transactions
+  - name: System
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      security: []
+      summary: Check that the server is running
+      tags: [System]
+      responses:
+        "200":
+          description: The server is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /api/register:
+    post:
+      operationId: register
+      security: []
+      summary: Create a user and sign in
+      tags: [Login]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: The user was created and signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: The email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/login:
+    post:
+      operationId: login
+      security: []
+      summary: Sign in
+      tags: [Login]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Wrong email or password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/refresh:
+    post:
+      operationId: refresh
+      security: []
+      summary: Get a new token
+      description: Each refresh token works once. The response contains the next one.
+      tags: [Login]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: New tokens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: The refresh token is wrong, expired or already used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/logout:
+    post:
+      operationId: logout
+      summary: Sign out and cancel both tokens
+      tags: [Login]
+      responses:
+        "204":
+          description: The tokens no longer work
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/accounts:
+    get:
+      operationId: listAccounts
+      summary: List your accounts, oldest first
+      tags: [Accounts]
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: Your accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+    post:
+      operationId: createAccount
+      summary: Create an account with a zero balance
+      tags: [Accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccount"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "201":
+          description: The new account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/accounts/{id}:
+    get:
+      operationId: getAccount
+      summary: Get one account
+      tags: [Accounts]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/accounts/{id}/deposits:
+    post:
+      operationId: createDeposit
+      summary: Add money to an account
+      description: Safe to repeat with the same `Idempotency-Key`; the money is added only once.
+      tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDeposit"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "201":
+          description: The deposit
+          headers:
+            Idempotency-Replayed:
+              description: True if this payment was already made earlier, so no money moved this time
+              required: true
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/KeyReused"
+  /api/accounts/{id}/transactions:
+    get:
+      operationId: listTransactions
+      summary: Get account history, newest first
+      tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - name: limit
+          in: query
+          description: Most transactions to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: before
+          in: query
+          description: Return only transactions older than this id. Pass the last id of one page to get the next.
+          schema:
+            type: integer
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: One page of transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/accounts/{id}/transactions/{transactionId}/metadata:
+    get:
+      operationId: getTransactionMetadata
+      summary: Get a transaction's category and note
+      description: Both are empty if they have never been set.
+      tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - $ref: "#/components/parameters/TransactionID"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: The metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionMetadata"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/TransactionNotFound"
+    put:
+      operationId: setTransactionMetadata
+      summary: Set a transaction's category and note
+      description: |
+        Replaces both values. Spaces and line breaks around them are removed. In a transfer, each side has its own
+        metadata, which the other side cannot see.
+      tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - $ref: "#/components/parameters/TransactionID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTransactionMetadata"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: The saved metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionMetadata"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/TransactionNotFound"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/accounts/{id}/events:
+    get:
+      operationId: streamAccountEvents
+      summary: Get balance and transaction updates as they happen
+      description: |
+        A stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) that stays
+        open. The current balance is sent first. After each change come:
+
+        - `transaction`: the new transaction, as a `Transaction`
+        - `balance`: the new balance, as a `Balance`
+
+        Each event's id is a transaction id. To continue after a lost connection, send the last id you received as
+        `Last-Event-ID` or `after`. The stream ends when the token expires or you sign out; reconnect with a new token.
+
+        This page cannot show a live stream. Use a client such as `curl -N` instead.
+      tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - name: Last-Event-ID
+          in: header
+          description: Send transactions after this id. Takes priority over `after`.
+          schema:
+            type: integer
+        - name: after
+          in: query
+          description: Send transactions after this id. Without it, only new ones are sent.
+          schema:
+            type: integer
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: The event stream
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/transfers:
+    post:
+      operationId: createTransfer
+      summary: Move money between two accounts with the same currency
+      description: |
+        Returns the sender's side of the transfer. A refused transfer changes nothing.
+        Safe to repeat with the same `Idempotency-Key`; the money moves only once.
+      tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTransfer"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "201":
+          description: The sender's transaction
+          headers:
+            Idempotency-Replayed:
+              description: True if this payment was already made earlier, so no money moved this time
+              required: true
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/KeyReused"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  # Refer to these from each operation, not from the path: Swagger UI shows those as "any".
+  parameters:
+    AccountID:
+      name: id
+      in: path
+      required: true
+      description: Account id
+      schema:
+        $ref: "#/components/schemas/UUID"
+    TransactionID:
+      name: transactionId
+      in: path
+      required: true
+      description: Transaction id
+      schema:
+        type: integer
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        A unique value for each payment you intend to make, such as a new UUID. If you do not get a response, send the
+        same request again with the same key. Refused payments do not use up their key.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: 6f1c2f0e-6f0b-4a55-9d2c-0c9a0f1b7e11
+  responses:
+    KeyReused:
+      description: The Idempotency-Key was already used for a different payment
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BadRequest:
+      description: The request is malformed or a value is out of range
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: The token is missing, wrong or expired
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: The account does not exist or belongs to someone else
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TransactionNotFound:
+      description: The account has no such transaction, does not exist or belongs to someone else
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: Not enough money, different currencies, or the balance limit would be exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ContentTooLarge:
+      description: The request body is too large
+    UnsupportedMediaType:
+      description: The request body is not sent as application/json
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    UUID:
+      type: string
+      format: uuid
+    AmountMinor:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9007199254740991
+      description: Amount in the currency's smallest unit
+      examples: [1000]
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          examples: [ok]
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          examples: [anna@example.com]
+        password:
+          type: string
+          format: password
+          minLength: 8
+          description: At most 72 bytes
+    Session:
+      type: object
+      required: [token, expiresAt, refreshToken, refreshExpiresAt]
+      properties:
+        token:
+          type: string
+          description: JWT to send with every request
+        expiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+          description: Works once, at /api/refresh. Keep it secret.
+        refreshExpiresAt:
+          type: string
+          format: date-time
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    CreateAccount:
+      type: object
+      required: [owner, currency]
+      properties:
+        owner:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [Anna]
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          examples: [USD]
+    Account:
+      type: object
+      required: [id, owner, currency, balanceMinor, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        owner:
+          type: string
+        currency:
+          type: string
+        balanceMinor:
+          type: integer
+          format: int64
+          description: Balance in the currency's smallest unit
+        createdAt:
+          type: string
+          format: date-time
+    Balance:
+      type: object
+      required: [balanceMinor, currency]
+      properties:
+        balanceMinor:
+          type: integer
+          format: int64
+          description: Balance in the currency's smallest unit
+        currency:
+          type: string
+    CreateDeposit:
+      type: object
+      required: [amountMinor]
+      properties:
+        amountMinor:
+          $ref: "#/components/schemas/AmountMinor"
+    CreateTransfer:
+      type: object
+      required: [fromAccountId, toAccountId, amountMinor]
+      properties:
+        fromAccountId:
+          $ref: "#/components/schemas/UUID"
+        toAccountId:
+          $ref: "#/components/schemas/UUID"
+        amountMinor:
+          $ref: "#/components/schemas/AmountMinor"
+    TransactionKind:
+      type: string
+      enum: [deposit, transfer_out, transfer_in]
+    Transaction:
+      type: object
+      required: [id, accountId, kind, amountMinor, balanceAfterMinor, createdAt]
+      properties:
+        id:
+          type: integer
+          description: Increases with every transaction
+        accountId:
+          $ref: "#/components/schemas/UUID"
+        kind:
+          $ref: "#/components/schemas/TransactionKind"
+        amountMinor:
+          type: integer
+          format: int64
+          description: Change in balance; negative for money leaving the account
+        balanceAfterMinor:
+          type: integer
+          format: int64
+        transferId:
+          description: Shared by both sides of a transfer. Absent for deposits.
+          $ref: "#/components/schemas/UUID"
+        counterpartyId:
+          description: The other account in a transfer. Absent for deposits.
+          $ref: "#/components/schemas/UUID"
+        createdAt:
+          type: string
+          format: date-time
+        category:
+          type: string
+          description: Absent if empty. Change it with `setTransactionMetadata`.
+        note:
+          type: string
+          description: Absent if empty. Change it with `setTransactionMetadata`.
+    SetTransactionMetadata:
+      type: object
+      required: [category, note]
+      properties:
+        category:
+          type: string
+          maxLength: 50
+          examples: [Food]
+        note:
+          type: string
+          maxLength: 500
+          examples: [Lunch with Ben]
+    TransactionMetadata:
+      type: object
+      required: [transactionId, category, note]
+      properties:
+        transactionId:
+          type: integer
+        category:
+          type: string
+        note:
+          type: string
+        updateDate:
+          type: string
+          format: date-time
+          description: When the category and note were last saved. Absent if they have never been set.
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message]
+          properties:
+            message:
+              type: string

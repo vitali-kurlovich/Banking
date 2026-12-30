@@ -1,0 +1,45 @@
+# Banking for iOS
+
+SwiftUI app for [BankingServer](../BankingServer). Built with Xcode 27.2 and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+(`brew install xcodegen`). Runs on iOS 18 and later.
+
+```sh
+(cd ../BankingServer && swift run App)   # in another terminal
+xcodegen                                 # creates BankingClient.xcodeproj, which is not committed
+open BankingClient.xcodeproj
+```
+
+Run `xcodegen` again after adding files or changing `project.yml`. On the first build Xcode asks whether to trust the
+OpenAPIGenerator plugin: choose **Trust & Enable**. On the command line, pass `-skipPackagePluginValidation` to `xcodebuild`.
+
+## Layout
+
+- `App`: the screens.
+- `BankingKit`: everything else, as a Swift package that is tested without a simulator.
+
+The API client is generated on every build from the server's `openapi.yaml`, which `BankingKit` links to. A change there
+that the app does not handle is a compile error.
+
+## Tests
+
+```sh
+cd BankingKit
+swift test
+BANKING_TEST_SERVER=http://127.0.0.1:8080 swift test   # also tests against a running server
+```
+
+The second command creates users and accounts, so start that server with `--database` and a throwaway file.
+
+## Server address
+
+`BANKING_SERVER_URL` in `project.yml`, separately for Debug and Release. Release has a placeholder. To use an iPhone
+during development, start the server with `--hostname 0.0.0.0` and set the Debug address to your Mac's, such as
+`http://192.168.1.20:8080`. Plain HTTP works only on the local network.
+
+## Rules to keep
+
+- Make payments only through `PaymentModel`. It keeps the `Idempotency-Key` when no answer arrives, so trying again cannot
+  pay twice.
+- Refresh tokens only through `SessionManager`. Each refresh token works once, so two refreshes at the same time would
+  sign the user out.
+- `Money.swift` must agree with the server's `Money.swift` on how many decimals each currency has.

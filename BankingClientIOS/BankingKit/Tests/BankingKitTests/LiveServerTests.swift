@@ -1,0 +1,71 @@
+import Foundation
+import Testing
+
+@testable import BankingKit
+
+private let liveServer = ProcessInfo.processInfo.environment["BANKING_TEST_SERVER"].flatMap(URL.init)
+
+/// Runs against a real server. Creates users and accounts there, so use a throwaway database.
+@MainActor
+@Suite(.enabled(if: liveServer != nil))
+struct LiveServerTests {
+    @Test(.timeLimit(.minutes(1)))
+    func paymentsReachBothAccountsLive() async throws {
+        let store = MemoryStore()
+        let service = BankingService(serverURL: try #require(liveServer), store: store)
+        try await service.register(email: "\(UUID())@example.com", password: "a long password")
+        let from = try await service.createAccount(owner: "Anna", currency: "USD")
+        let to = try await service.createAccount(owner: "Ben", currency: "USD")
+        #expect(try await service.accounts().map(\.id) == [from.id, to.id])
+
+        // Repeating a key must not pay twice.
+        let deposit = Payment.deposit(amountMinor: 1000, to: from.id)
+        let first = try await service.send(deposit, key: "same")
+        #expect(try await service.send(deposit, key: "same") == first)
+
+        #expect(try await service.metadata(of: first) == TransactionMetadata(transactionId: first.id, category: "", note: ""))
+        let metadata = try await service.setMetadata(of: first, category: " Salary ", note: "June")
+        #expect(metadata.transactionId == first.id)
+        #expect(metadata.category == "Salary")
+        #expect(metadata.note == "June")
+        #expect(metadata.updateDate != nil)
+        #expect(try await service.metadata(of: first) == metadata)
+        #expect(try await service.transactions(of: from.id).map(\.category) == ["Salary"])
+        await #expect(throws: APIError(status: 400, message: "category must be at most 50 characters")) {
+            try await service.setMetadata(of: first, category: String(repeating: "a", count: 51), note: "")
+        }
+
+        let model = AccountModel(account: to, service: service, pageSize: 2)
+        let following = Task { await model.follow(retryDelay: .milliseconds(100)) }
+        defer { following.cancel() }
+        try await waitUntil { model.isLive }
+
+        for amount in [100, 200, 300] as [Int64] {
+            let payment = PaymentModel(service: service)
+            await payment.send(.transfer(amountMinor: amount, from: from.id, to: to.id))
+            guard case .done = payment.state else { Issue.record("Not paid: \(payment.state)"); return }
+        }
+        try await waitUntil { model.account.balanceMinor == 600 }
+        #expect(model.transactions.map(\.amountMinor) == [300, 200, 100])
+        #expect(try await service.account(from.id).balanceMinor == 400)
+
+        let history = AccountModel(account: to, service: service, pageSize: 2)
+        let loading = Task { await history.follow() }
+        defer { loading.cancel() }
+        try await waitUntil { history.hasLoaded }
+        #expect(history.hasMore)
+        await history.loadMore()
+        #expect(history.transactions.count == 3)
+
+        let tooMuch = PaymentModel(service: service)
+        await tooMuch.send(.transfer(amountMinor: 5000, from: from.id, to: to.id))
+        #expect(tooMuch.state == .editing(problem: "Insufficient funds"))
+
+        await service.signOut()
+        await #expect(throws: SignedOutError.self) { try await service.accounts() }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        while !condition() { try await Task.sleep(for: .milliseconds(20)) }
+    }
+}

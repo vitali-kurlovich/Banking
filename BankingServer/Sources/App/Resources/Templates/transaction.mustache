@@ -1,0 +1,17 @@
+{{<layout}}
+{{$title}}Edit transaction – Banking{{/title}}
+{{$content}}
+    <h1>Edit transaction</h1>
+    <p>{{description}}, {{amount}}<br><span class="muted">{{date}}</span></p>
+    <form class="narrow" method="post" action="{{action}}">
+      {{#before}}<input type="hidden" name="before" value="{{.}}">{{/before}}
+      {{#error}}<p class="error" role="alert">{{.}}</p>{{/error}}
+      <label>Category
+        <input name="category" value="{{category}}" maxlength="50" autocomplete="off"></label>
+      <label>Note
+        <textarea name="note" rows="4" maxlength="500">{{note}}</textarea></label>
+      <button>Save</button> <a href="{{back}}">Cancel</a>
+    </form>
+    <p class="muted">Only you can see the category and note.</p>
+{{/content}}
+{{/layout}}

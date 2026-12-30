@@ -1,0 +1,114 @@
+import BankingKit
+import SwiftUI
+
+struct AccountView: View {
+    private enum Sheet: Identifiable {
+        case deposit, transfer
+        case metadata(BankingKit.Transaction)
+
+        var id: String {
+            switch self {
+            case .deposit: "deposit"
+            case .transfer: "transfer"
+            case .metadata(let transaction): "metadata \(transaction.id)"
+            }
+        }
+    }
+
+    private let service: BankingService
+    @State private var model: AccountModel
+    @State private var sheet: Sheet?
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(account: Account, service: BankingService) {
+        self.service = service
+        _model = State(initialValue: AccountModel(account: account, service: service))
+    }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Money.format(model.account.balanceMinor, currency: model.account.currency))
+                        .font(.largeTitle.bold().monospacedDigit())
+                        .contentTransition(.numericText())
+                        .accessibilityIdentifier("balance")
+                    Label(model.isLive ? "Live" : "Connecting…", systemImage: "circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(model.isLive ? .green : .secondary)
+                }
+                Button("Deposit", systemImage: "plus.circle") { sheet = .deposit }
+                Button("Transfer", systemImage: "arrow.left.arrow.right.circle") { sheet = .transfer }
+            } footer: {
+                if let problem = model.problem { Text(problem).foregroundStyle(.red) }
+            }
+            Section("History") {
+                if model.hasLoaded, model.transactions.isEmpty {
+                    Text("No transactions yet").foregroundStyle(.secondary)
+                }
+                ForEach(model.transactions) { transaction in
+                    Button { sheet = .metadata(transaction) } label: {
+                        TransactionRow(transaction: transaction, currency: model.account.currency)
+                    }
+                    .tint(.primary)
+                    .accessibilityHint("Edits the category and note")
+                }
+                if model.hasMore {
+                    Button("Show older") { Task { await model.loadMore() } }
+                }
+            }
+        }
+        .animation(.default, value: model.transactions.first?.id)
+        .navigationTitle(model.account.owner)
+        .toolbar {
+            // Others need the id to send money here.
+            ShareLink("Share account ID", item: model.account.id.uuidString)
+        }
+        // The system cuts connections of apps in the background, so close ours and catch up on return.
+        .task(id: scenePhase == .background) {
+            if scenePhase != .background { await model.follow() }
+        }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .deposit: PaymentView(account: model.account, isTransfer: false, service: service)
+            case .transfer: PaymentView(account: model.account, isTransfer: true, service: service)
+            case .metadata(let transaction):
+                MetadataView(transaction: transaction, currency: model.account.currency, service: service) {
+                    model.apply($0)
+                }
+            }
+        }
+    }
+}
+
+struct TransactionRow: View {
+    let transaction: BankingKit.Transaction
+    let currency: String
+    var showsMetadata = true
+
+    var body: some View {
+        LabeledContent {
+            Text(Money.format(transaction.amountMinor, currency: currency, showPlus: true))
+                .monospacedDigit()
+                .foregroundStyle(transaction.amountMinor > 0 ? .green : .primary)
+        } label: {
+            Text(title)
+            // One view, because each further view in a label is drawn fainter than the last.
+            VStack(alignment: .leading) {
+                if showsMetadata {
+                    if let category = transaction.category { Text(category).bold() }
+                    if let note = transaction.note { Text(note).lineLimit(2) }
+                }
+                Text(transaction.createdAt, format: .dateTime.day().month().year().hour().minute())
+            }
+        }
+    }
+
+    private var title: LocalizedStringKey {
+        switch transaction.kind {
+        case .deposit: "Deposit"
+        case .transferIn: "Transfer received"
+        case .transferOut: "Transfer sent"
+        }
+    }
+}

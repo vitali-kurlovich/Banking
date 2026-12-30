@@ -1,0 +1,173 @@
+import FluentKit
+import Foundation
+import Hummingbird
+import HummingbirdFluent
+import HummingbirdTesting
+import Logging
+import SQLKit
+import Testing
+
+@testable import App
+
+@Suite struct TransactionMetadataTests {
+    private func withTransaction(_ body: (any Database, Int) async throws -> Void) async throws {
+        let fluent = await buildDatabase(.memory, logger: Logger(label: "test"))
+        do {
+            try await fluent.migrate()
+            let user = User(email: "anna@example.com", passwordHash: "")
+            try await user.create(on: fluent.db())
+            let account = Account(owner: "Anna", currency: "USD", userID: try user.requireID())
+            try await account.create(on: fluent.db())
+            let transaction = AccountTransaction(
+                accountID: try account.requireID(), kind: .deposit, amountMinor: 100, balanceAfterMinor: 100)
+            try await transaction.create(on: fluent.db())
+            try await body(fluent.db(), try transaction.requireID())
+        } catch {
+            try await fluent.shutdown()
+            throw error
+        }
+        try await fluent.shutdown()
+    }
+
+    private typealias Metadata = Components.Schemas.TransactionMetadata
+
+    private func path(_ account: UUID, _ transaction: Int) -> String {
+        "/api/accounts/\(account)/transactions/\(transaction)/metadata"
+    }
+
+    private func put(
+        _ api: TransactionTests.API, _ path: String, category: String, note: String
+    ) async throws -> TestResponse {
+        let body = try JSONEncoder().encode(["category": category, "note": note])
+        return try await api.client.execute(uri: path, method: .put, body: ByteBuffer(bytes: body))
+    }
+
+    @Test func isSetAndReplacedThroughTheAPI() async throws {
+        try await testApplication().test(.router) { client in
+            let api = TransactionTests.API(client: try await SignedInClient(client))
+            let account = try await api.account(balance: 100)
+            let id = try #require(try await api.history(account).first).id
+            let path = path(account, id)
+            #expect(try await api.get(path, as: Metadata.self) == Metadata(transactionId: id, category: "", note: ""))
+
+            let response = try await put(api, path, category: " Food ", note: "Lunch\n")
+            #expect(response.status == .ok)
+            let saved = try api.decode(Metadata.self, response)
+            #expect(saved.transactionId == id)
+            #expect(saved.category == "Food")
+            #expect(saved.note == "Lunch")
+            #expect(abs(try #require(saved.updateDate).timeIntervalSinceNow) < 60)
+            #expect(try await api.get(path, as: Metadata.self) == saved)
+
+            #expect(try await put(api, path, category: "Travel", note: "").status == .ok)
+            let replaced = try await api.get(path, as: Metadata.self)
+            #expect(replaced.category == "Travel")
+            #expect(replaced.note == "")
+        }
+    }
+
+    @Test func isIncludedInTransactions() async throws {
+        try await testApplication().test(.router) { client in
+            let api = TransactionTests.API(client: try await SignedInClient(client))
+            let account = try await api.account(balance: 100)
+            let key: HTTPFields = [.init("Idempotency-Key")!: "same"]
+            func deposit() async throws -> Components.Schemas.Transaction {
+                let response = try await api.client.execute(
+                    uri: "/api/accounts/\(account)/deposits", method: .post, headers: key,
+                    body: ByteBuffer(string: #"{"amountMinor":5}"#))
+                return try api.decode(Components.Schemas.Transaction.self, response)
+            }
+            let id = try await deposit().id
+            #expect(try await put(api, path(account, id), category: "Food", note: "").status == .ok)
+
+            let history = try await api.history(account)
+            #expect(history.map(\.category) == ["Food", nil])
+            #expect(history.map(\.note) == [nil, nil])
+            #expect(try await deposit().category == "Food")
+        }
+    }
+
+    @Test func lengthIsLimited() async throws {
+        try await testApplication().test(.router) { client in
+            let api = TransactionTests.API(client: try await SignedInClient(client))
+            let account = try await api.account(balance: 100)
+            let path = path(account, try #require(try await api.history(account).first).id)
+            let longest = (String(repeating: "a", count: 50), String(repeating: "b", count: 500))
+            #expect(try await put(api, path, category: longest.0, note: longest.1).status == .ok)
+            #expect(try await put(api, path, category: longest.0 + "a", note: "").status == .badRequest)
+            #expect(try await put(api, path, category: "", note: longest.1 + "b").status == .badRequest)
+        }
+    }
+
+    @Test func isPrivateToTheTransactionsAccount() async throws {
+        try await testApplication().test(.router) { client in
+            let anna = TransactionTests.API(client: try await SignedInClient(client))
+            let eve = TransactionTests.API(client: try await SignedInClient(client, email: "eve@example.com"))
+            let annas = try await anna.account(balance: 100)
+            let eves = try await eve.account()
+            let id = try #require(try await anna.history(annas).first).id
+            #expect(try await put(anna, path(annas, id), category: "Food", note: "Lunch").status == .ok)
+
+            // Neither Anna's account nor her transaction under Eve's own account.
+            for path in [path(annas, id), path(eves, id), path(eves, id + 1000)] {
+                #expect(try await eve.client.execute(uri: path, method: .get).status == .notFound)
+                #expect(try await put(eve, path, category: "Stolen", note: "").status == .notFound)
+            }
+            #expect(try await anna.get(path(annas, id), as: Metadata.self).category == "Food")
+        }
+    }
+
+    @Test func isFoundByTransactionID() async throws {
+        try await withTransaction { db, id in
+            try await TransactionMetadata(transactionID: id, category: "Food", note: "Lunch").create(on: db)
+            let saved = try #require(try await TransactionMetadata.query(on: db).filter(\.$transactionID == id).first())
+            #expect(saved.updateDate != nil)
+            #expect(saved.category == "Food")
+            #expect(saved.note == "Lunch")
+        }
+    }
+
+    @Test func replacingKeepsTheRowAndMovesTheUpdateDate() async throws {
+        try await withTransaction { db, id in
+            let old = TransactionMetadata(transactionID: id, category: "Food", note: "")
+            try await old.create(on: db)
+            try await db.sql().raw("UPDATE transaction_metadata SET update_date = 0").run()
+            try await TransactionMetadata(transactionID: id, category: "Travel", note: "").save(replacingOn: db)
+            let rows = try await TransactionMetadata.query(on: db).all()
+            #expect(rows.map(\.id) == [old.id])
+            #expect(rows.map(\.category) == ["Travel"])
+            #expect(abs(try #require(rows.first?.updateDate).timeIntervalSinceNow) < 60)
+        }
+    }
+
+    @Test func migrationKeepsExistingMetadata() async throws {
+        try await withTransaction { db, id in
+            try await AddTransactionIDToMetadata().revert(on: db)
+            try await db.sql().raw(
+                "INSERT INTO transaction_metadata (id, category, note) VALUES (\(bind: id), 'Food', 'Lunch')"
+            ).run()
+            try await AddTransactionIDToMetadata().prepare(on: db)
+            let rows = try await TransactionMetadata.query(on: db).all()
+            #expect(rows.map(\.transactionID) == [id])
+            #expect(rows.map(\.note) == ["Lunch"])
+            #expect(rows.first?.updateDate != nil)
+        }
+    }
+
+    @Test func needsAnExistingTransaction() async throws {
+        try await withTransaction { db, id in
+            await #expect(throws: (any Error).self) {
+                try await TransactionMetadata(transactionID: id + 1, category: "Food", note: "").create(on: db)
+            }
+        }
+    }
+
+    @Test func isLimitedToOnePerTransaction() async throws {
+        try await withTransaction { db, id in
+            try await TransactionMetadata(transactionID: id, category: "Food", note: "").create(on: db)
+            await #expect(throws: (any Error).self) {
+                try await TransactionMetadata(transactionID: id, category: "Travel", note: "").create(on: db)
+            }
+        }
+    }
+}

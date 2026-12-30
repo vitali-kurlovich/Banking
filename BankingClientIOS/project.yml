@@ -1,0 +1,54 @@
+# Run `xcodegen` after changing this file or adding files. The project it creates is not committed.
+name: BankingClient
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  BankingKit:
+    path: BankingKit
+targets:
+  BankingClient:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: BankingKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.BankingClient
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        Debug:
+          BANKING_SERVER_URL: http://127.0.0.1:8080
+        Release:
+          # Set the real address before releasing. It must use HTTPS.
+          BANKING_SERVER_URL: https://banking.example.com
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Banking
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        BankingServerURL: $(BANKING_SERVER_URL)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: Connects to a banking server on your network during development.
+        NSAppTransportSecurity:
+          # Plain HTTP only to servers on this computer or the local network.
+          NSAllowsLocalNetworking: true
+schemes:
+  BankingClient:
+    build:
+      targets:
+        BankingClient: all
+    run:
+      config: Debug
