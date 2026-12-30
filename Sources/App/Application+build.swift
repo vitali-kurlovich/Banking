@@ -13,14 +13,23 @@ func buildApplication(
     logLevel: Logger.Level = .info,
     secureCookies: Bool = false,
     passwordCost: UInt8 = 12,
+    jwtSecret: String? = nil,
     claimAccountsFor claimEmail: String? = nil
 ) async throws -> some ApplicationProtocol {
     var logger = Logger(label: "Banking")
     logger.logLevel = logLevel
 
     let templates = try await MustacheLibrary.bundled()
+    let accessTokens = try await AccessTokens(secret: jwtSecret)
     let fluent = await buildDatabase(database, logger: logger)
-    let auth = AuthService(fluent: fluent, passwordCost: passwordCost)
+    let auth = AuthService(
+        fluent: fluent,
+        accessTokens: accessTokens,
+        passwordCost: passwordCost
+    )
+    if jwtSecret == nil {
+        logger.info("JWT_SECRET is not set. Using a random one, so API clients must refresh their token after a restart.")
+    }
 
     var app = Application(
         router: try buildRouter(

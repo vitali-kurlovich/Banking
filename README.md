@@ -16,8 +16,9 @@ swift test
 | GET    | `/accounts/:id`                  | Deposit, transfer and history     |
 | GET    | `/openapi.yaml`                  | This API as an OpenAPI document   |
 | GET    | `/health`                        | `{"status":"ok"}`                 |
-| POST   | `/api/register`, `/api/login`    | Returns a token                   |
-| POST   | `/api/logout`                    | Cancels the token                 |
+| POST   | `/api/register`, `/api/login`    | Returns a JWT and refresh token   |
+| POST   | `/api/refresh`                   | Swaps a refresh token for new ones |
+| POST   | `/api/logout`                    | Cancels both tokens               |
 | GET    | `/api/accounts`                  | Your accounts                     |
 | POST   | `/api/accounts`                  | Creates an account                |
 | GET    | `/api/accounts/:id`              | One account                       |
@@ -25,7 +26,7 @@ swift test
 | POST   | `/api/transfers`                 | Moves money between two accounts  |
 | GET    | `/api/accounts/:id/transactions` | Account history, newest first     |
 
-Everything under `/api` except register and login needs a token:
+Everything under `/api` except register, login and refresh needs a token:
 
 ```sh
 curl -X POST localhost:8080/api/register -H 'Content-Type: application/json' -d '{"email":"anna@example.com","password":"a long password"}'
@@ -49,9 +50,20 @@ HTML pages are added in `Sources/App/Web/WebController.swift`; API routes start 
 
 ## Login
 
-Users register with an email and password. The web pages use a cookie and the API uses a bearer token; both
-last 7 days or until sign-out. Passwords are stored as bcrypt hashes and tokens as SHA-256 hashes. People can
-only see and spend from their own accounts; other people's accounts look as if they do not exist.
+Users register with an email and password. The web pages use a session cookie that lasts 7 days.
+Passwords are stored as bcrypt hashes, and cookies and refresh tokens as SHA-256 hashes. People can only see and
+spend from their own accounts; other people's accounts look as if they do not exist.
+
+API clients get two tokens. `token` is a JWT (HS256) sent with every request; it lasts 15 minutes. `refreshToken`
+lasts 7 days and works once: post it to `/api/refresh` to get a new pair. Signing out cancels both at once,
+because every request also checks that the JWT's session still exists.
+
+```sh
+curl -X POST localhost:8080/api/refresh -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$REFRESH\"}"
+```
+
+Set `JWT_SECRET` (at least 32 bytes, for example from `openssl rand -hex 32`) to keep JWTs valid across restarts.
+Without it the app uses a random secret, and clients have to refresh after each restart. Never commit the secret.
 
 New API operations need a token unless listed in `APIAuthMiddleware.publicOperations`. Start any operation on
 an account with `ownAccount(_:)`, which checks who it belongs to.

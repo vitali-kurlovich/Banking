@@ -22,7 +22,9 @@ import Testing
         let fluent = await buildDatabase(.memory, logger: logger)
         do {
             try await fluent.migrate()
-            try await body(AuthService(fluent: fluent, passwordCost: 4, sessionLifetime: sessionLifetime))
+            let accessTokens = try await AccessTokens(secret: nil)
+            try await body(AuthService(
+                fluent: fluent, accessTokens: accessTokens, passwordCost: 4, sessionLifetime: sessionLifetime))
         } catch {
             try await fluent.shutdown()
             throw error
@@ -66,7 +68,7 @@ import Testing
         try await withClient { client in
             let anna = try await SignedInClient(client)
             let response = try await client.execute(
-                uri: "/api/accounts", method: .get, headers: [.cookie: "\(SessionCookie.name)=\(anna.token)"])
+                uri: "/api/accounts", method: .get, headers: [.cookie: "\(SessionCookie.name)=\(anna.refreshToken)"])
             #expect(response.status == .unauthorized)
         }
     }

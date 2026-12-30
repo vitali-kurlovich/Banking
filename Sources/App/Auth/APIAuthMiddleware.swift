@@ -1,13 +1,14 @@
+import Foundation
 import HTTPTypes
 import Hummingbird
 import OpenAPIRuntime
 
-/// The user and token behind the API request being handled.
+/// The user and session behind the API request being handled.
 struct APIAuth: Sendable {
     @TaskLocal static var current: APIAuth?
 
     let user: CurrentUser
-    let token: String
+    let sessionID: UUID
 
     static func require() throws -> APIAuth {
         guard let current else { throw unauthorized }
@@ -21,10 +22,10 @@ struct APIAuth: Sendable {
     )
 }
 
-/// Requires a bearer token for every API operation except the ones listed here.
+/// Requires a JWT access token for every API operation except the ones listed here.
 /// Cookies are ignored, so other websites cannot call the API through a signed-in browser.
 struct APIAuthMiddleware: ServerMiddleware {
-    static let publicOperations: Set<String> = ["getHealth", "register", "login"]
+    static let publicOperations: Set<String> = ["getHealth", "register", "login", "refresh"]
 
     let auth: AuthService
 
@@ -38,10 +39,12 @@ struct APIAuthMiddleware: ServerMiddleware {
         if Self.publicOperations.contains(operationID) {
             return try await next(request, body, metadata)
         }
-        guard let token = Self.bearerToken(request), let user = try await auth.user(forToken: token) else {
+        guard let token = Self.bearerToken(request),
+            let (user, sessionID) = try await auth.authenticate(accessToken: token)
+        else {
             throw APIAuth.unauthorized
         }
-        return try await APIAuth.$current.withValue(APIAuth(user: user, token: token)) {
+        return try await APIAuth.$current.withValue(APIAuth(user: user, sessionID: sessionID)) {
             try await next(request, body, metadata)
         }
     }

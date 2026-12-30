@@ -21,18 +21,34 @@ struct APIHandler: APIProtocol {
     func register(_ input: Operations.Register.Input) async throws -> Operations.Register.Output {
         let body = switch input.body { case .json(let body): body }
         let session = try await auth.register(email: body.email, password: body.password)
-        return .created(.init(body: .json(.init(token: session.token, expiresAt: session.expiresAt))))
+        return .created(.init(body: .json(try await tokens(for: session))))
     }
 
     func login(_ input: Operations.Login.Input) async throws -> Operations.Login.Output {
         let body = switch input.body { case .json(let body): body }
         let session = try await auth.login(email: body.email, password: body.password)
-        return .ok(.init(body: .json(.init(token: session.token, expiresAt: session.expiresAt))))
+        return .ok(.init(body: .json(try await tokens(for: session))))
     }
 
     func logout(_ input: Operations.Logout.Input) async throws -> Operations.Logout.Output {
-        try await auth.logout(token: APIAuth.require().token)
+        try await auth.logout(sessionID: APIAuth.require().sessionID)
         return .noContent(.init())
+    }
+
+    func refresh(_ input: Operations.Refresh.Input) async throws -> Operations.Refresh.Output {
+        let body = switch input.body { case .json(let body): body }
+        let session = try await auth.refresh(token: body.refreshToken)
+        return .ok(.init(body: .json(try await tokens(for: session))))
+    }
+
+    private func tokens(for session: NewSession) async throws -> Components.Schemas.Session {
+        let access = try await auth.accessToken(for: session)
+        return .init(
+            token: access.token,
+            expiresAt: access.expiresAt,
+            refreshToken: session.token,
+            refreshExpiresAt: session.expiresAt
+        )
     }
 
     // MARK: - Accounts

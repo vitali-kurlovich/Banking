@@ -8,6 +8,7 @@ info:
     Amounts are whole numbers in the currency's smallest unit (cents for USD).
 
     Register or log in to get a token, then send it as `Authorization: Bearer <token>`.
+    The token is a JWT that lasts 15 minutes. Use the refresh token to get a new one without logging in again.
     You can only see and spend from your own accounts.
 security:
   - bearerAuth: []
@@ -95,14 +96,46 @@ paths:
           $ref: "#/components/responses/ContentTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+  /api/refresh:
+    post:
+      operationId: refresh
+      security: []
+      summary: Get a new token
+      description: Each refresh token works once. The response contains the next one.
+      tags: [Login]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: New tokens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: The refresh token is wrong, expired or already used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
   /api/logout:
     post:
       operationId: logout
-      summary: Sign out and cancel the token
+      summary: Sign out and cancel both tokens
       tags: [Login]
       responses:
         "204":
-          description: The token no longer works
+          description: The tokens no longer work
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/accounts:
@@ -273,6 +306,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+      bearerFormat: JWT
   parameters:
     AccountID:
       name: id
@@ -347,14 +381,26 @@ components:
           description: At most 72 bytes
     Session:
       type: object
-      required: [token, expiresAt]
+      required: [token, expiresAt, refreshToken, refreshExpiresAt]
       properties:
         token:
           type: string
-          description: Shown only once
+          description: JWT to send with every request
         expiresAt:
           type: string
           format: date-time
+        refreshToken:
+          type: string
+          description: Works once, at /api/refresh. Keep it secret.
+        refreshExpiresAt:
+          type: string
+          format: date-time
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
     CreateAccount:
       type: object
       required: [owner, currency]

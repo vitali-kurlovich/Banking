@@ -1,4 +1,5 @@
 import ArgumentParser
+import Foundation
 import Hummingbird
 import Logging
 
@@ -31,6 +32,7 @@ struct AppCommand: AsyncParsableCommand {
             database: .file(database),
             logLevel: logLevel,
             secureCookies: secureCookies,
+            jwtSecret: ProcessInfo.processInfo.environment["JWT_SECRET"],
             claimAccountsFor: claimAccounts
         )
         try await app.runService()
