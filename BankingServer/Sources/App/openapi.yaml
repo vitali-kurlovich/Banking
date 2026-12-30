@@ -205,8 +205,10 @@ paths:
     post:
       operationId: createDeposit
       summary: Add money to an account
-      description: Sending the same request twice deposits the money twice.
+      description: Safe to repeat with the same `Idempotency-Key`; the money is added only once.
       tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -218,6 +220,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "201":
           description: The deposit
+          headers:
+            Idempotency-Replayed:
+              description: True if this payment was already made earlier, so no money moved this time
+              required: true
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -232,6 +240,8 @@ paths:
           $ref: "#/components/responses/ContentTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/KeyReused"
   /api/accounts/{id}/transactions:
     parameters:
       - $ref: "#/components/parameters/AccountID"
@@ -321,8 +331,10 @@ paths:
       summary: Move money between two accounts with the same currency
       description: |
         Returns the sender's side of the transfer. A refused transfer changes nothing.
-        Sending the same request twice transfers the money twice.
+        Safe to repeat with the same `Idempotency-Key`; the money moves only once.
       tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -334,6 +346,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "201":
           description: The sender's transaction
+          headers:
+            Idempotency-Replayed:
+              description: True if this payment was already made earlier, so no money moved this time
+              required: true
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -348,6 +366,8 @@ paths:
           $ref: "#/components/responses/ContentTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/KeyReused"
 components:
   securitySchemes:
     bearerAuth:
@@ -362,7 +382,25 @@ components:
       description: Account id
       schema:
         $ref: "#/components/schemas/UUID"
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        A unique value for each payment you intend to make, such as a new UUID. If you do not get a response, send the
+        same request again with the same key. Refused payments do not use up their key.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: 6f1c2f0e-6f0b-4a55-9d2c-0c9a0f1b7e11
   responses:
+    KeyReused:
+      description: The Idempotency-Key was already used for a different payment
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     BadRequest:
       description: The request is malformed or a value is out of range
       content:

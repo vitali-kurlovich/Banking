@@ -60,7 +60,7 @@
 {{$content}}{{/content}}
   </main>
   <script>
-    // Prevent a double click from sending the same payment twice.
+    // Ignore a second click while the first is being sent.
     addEventListener("submit", e => { e.target.querySelector("button").disabled = true; });
     addEventListener("pageshow", () => document.querySelectorAll("button").forEach(b => { b.disabled = false; }));
   </script>

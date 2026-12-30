@@ -1,5 +1,7 @@
 # Banking
 
+Run all commands from this folder (`BankingServer`).
+
 HTTP server built with [Hummingbird 2](https://github.com/hummingbird-project/hummingbird).
 
 ```sh
@@ -37,14 +39,19 @@ TOKEN=...   # "token" from the response
 
 ```sh
 curl -X POST localhost:8080/api/accounts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"owner":"Anna","currency":"USD"}'
-curl -X POST localhost:8080/api/accounts/$ID/deposits -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"amountMinor":1000}'
-curl -X POST localhost:8080/api/transfers -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "{\"fromAccountId\":\"$ID\",\"toAccountId\":\"$OTHER\",\"amountMinor\":300}"
+curl -X POST localhost:8080/api/accounts/$ID/deposits -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{"amountMinor":1000}'
+curl -X POST localhost:8080/api/transfers -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d "{\"fromAccountId\":\"$ID\",\"toAccountId\":\"$OTHER\",\"amountMinor\":300}"
 curl "localhost:8080/api/accounts/$ID/transactions?limit=20" -H "Authorization: Bearer $TOKEN"
 ```
 
 Amounts are whole numbers in the smallest currency unit (cents for USD). Transfers need enough money and
 matching currencies, otherwise they return 409 and change nothing. History returns 50 rows by default
 (`limit` up to 100); pass the last `id` you received as `before` to get the next page.
+
+Deposits and transfers need an `Idempotency-Key` header: a new unique value for each payment, such as a UUID. If a
+request fails without a response, repeat it with the **same** key. The server then returns the original result with
+`Idempotency-Replayed: true` and moves no money. Create the key before the first attempt, not for each attempt.
+A refused payment does not use up its key. Reusing a key for a different payment returns 422.
 
 Change balances only through `Sources/App/Transactions/Ledger.swift`, which keeps them in step with the history.
 

@@ -77,15 +77,24 @@ struct APIHandler: APIProtocol {
     func createDeposit(_ input: Operations.CreateDeposit.Input) async throws -> Operations.CreateDeposit.Output {
         let body = switch input.body { case .json(let body): body }
         _ = try await ownAccount(input.path.id)
-        let transaction = try await ledger.deposit(body.amountMinor, to: input.path.id)
-        return .created(.init(body: .json(try .init(transaction))))
+        let key = try PaymentKey(input.headers.idempotencyKey, user: APIAuth.require().user)
+        let payment = try await ledger.deposit(body.amountMinor, to: input.path.id, key: key)
+        return .created(.init(
+            headers: .init(idempotencyReplayed: payment.isRepeat),
+            body: .json(try .init(payment.transaction))
+        ))
     }
 
     func createTransfer(_ input: Operations.CreateTransfer.Input) async throws -> Operations.CreateTransfer.Output {
         let body = switch input.body { case .json(let body): body }
         _ = try await ownAccount(body.fromAccountId)
-        let transaction = try await ledger.transfer(body.amountMinor, from: body.fromAccountId, to: body.toAccountId)
-        return .created(.init(body: .json(try .init(transaction))))
+        let key = try PaymentKey(input.headers.idempotencyKey, user: APIAuth.require().user)
+        let payment = try await ledger.transfer(
+            body.amountMinor, from: body.fromAccountId, to: body.toAccountId, key: key)
+        return .created(.init(
+            headers: .init(idempotencyReplayed: payment.isRepeat),
+            body: .json(try .init(payment.transaction))
+        ))
     }
 
     func listTransactions(

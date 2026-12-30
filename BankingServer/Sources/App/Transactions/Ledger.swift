@@ -7,9 +7,15 @@ import SQLKit
 /// The only place that changes balances. Every change is saved together with its transaction row,
 /// or not at all.
 ///
-/// Each operation starts with a conditional `UPDATE`. That takes SQLite's write lock before anything
+/// Each operation starts by reserving its `PaymentKey`. That takes SQLite's write lock before anything
 /// is read, so concurrent requests cannot both spend the same money. Keep a write as the first step.
 struct Ledger: Sendable {
+    struct Payment: Sendable {
+        let transaction: AccountTransaction
+        /// True if this payment was already made earlier, so no money moved this time.
+        let isRepeat: Bool
+    }
+
     /// Largest integer that JSON clients such as JavaScript represent exactly (2^53 - 1).
     static let maxBalanceMinor: Int64 = 9_007_199_254_740_991
 
@@ -17,9 +23,12 @@ struct Ledger: Sendable {
     /// Told about changes only after they are saved.
     let changes: AccountChanges
 
-    func deposit(_ amount: Int64, to accountID: UUID) async throws -> AccountTransaction {
+    func deposit(_ amount: Int64, to accountID: UUID, key: PaymentKey) async throws -> Payment {
         try validate(amount)
-        let transaction = try await fluent.db().transaction { db in
+        let payment = try await fluent.db().transaction { db in
+            if let original = try await key.reserve(for: "deposit \(amount) to \(accountID)", on: db) {
+                return Payment(transaction: original, isRepeat: true)
+            }
             let account = try await credit(amount, to: accountID, currency: nil, on: db)
             let transaction = AccountTransaction(
                 accountID: accountID,
@@ -28,19 +37,29 @@ struct Ledger: Sendable {
                 balanceAfterMinor: account.balance_minor
             )
             try await transaction.create(on: db)
-            return transaction
+            try await key.complete(with: transaction, on: db)
+            return Payment(transaction: transaction, isRepeat: false)
         }
-        changes.notify(accountID)
-        return transaction
+        if !payment.isRepeat { changes.notify(accountID) }
+        return payment
     }
 
     /// Returns the sender's side of the transfer.
-    func transfer(_ amount: Int64, from senderID: UUID, to recipientID: UUID) async throws -> AccountTransaction {
+    func transfer(
+        _ amount: Int64,
+        from senderID: UUID,
+        to recipientID: UUID,
+        key: PaymentKey
+    ) async throws -> Payment {
         try validate(amount)
         guard senderID != recipientID else {
             throw HTTPError(.badRequest, message: "Cannot transfer to the same account")
         }
-        let transaction = try await fluent.db().transaction { db in
+        let payment = try await fluent.db().transaction { db in
+            let request = "transfer \(amount) from \(senderID) to \(recipientID)"
+            if let original = try await key.reserve(for: request, on: db) {
+                return Payment(transaction: original, isRepeat: true)
+            }
             let sender = try await debit(amount, from: senderID, on: db)
             let recipient = try await credit(amount, to: recipientID, currency: sender.currency, on: db)
             let transferID = UUID()
@@ -62,10 +81,11 @@ struct Ledger: Sendable {
             )
             try await outgoing.create(on: db)
             try await incoming.create(on: db)
-            return outgoing
+            try await key.complete(with: outgoing, on: db)
+            return Payment(transaction: outgoing, isRepeat: false)
         }
-        changes.notify(senderID, recipientID)
-        return transaction
+        if !payment.isRepeat { changes.notify(senderID, recipientID) }
+        return payment
     }
 
     /// Newest first. Pass the last `id` of one page as `before` to get the next page.

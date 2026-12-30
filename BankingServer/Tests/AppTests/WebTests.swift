@@ -46,6 +46,9 @@ import Testing
             _ form: String,
             headers: HTTPFields = [:]
         ) async throws -> (status: HTTPResponse.Status, html: String, location: String?) {
+            // A real page has a new key in each form.
+            let isPayment = path.hasSuffix("/deposits") || path.hasSuffix("/transfers")
+            let form = isPayment && !form.contains("key=") ? "\(form)&key=\(UUID())" : form
             var headers = headers
             headers[.contentType] = "application/x-www-form-urlencoded"
             let response = try await client.execute(

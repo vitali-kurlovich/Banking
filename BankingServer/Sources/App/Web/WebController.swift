@@ -77,6 +77,7 @@ struct WebController: Sendable {
             case "account": "Account created."
             case "deposit": "Deposit complete."
             case "transfer": "Transfer complete."
+            case "repeat": "This payment was already made, so it was not sent again."
             default: nil
             }
         let before = request.uri.queryParameters["before"].flatMap { Int($0) }
@@ -110,8 +111,13 @@ struct WebController: Sendable {
         let account = try await findAccount(context)
         let form = try await request.decodeForm(DepositForm.self, context: context)
         do {
-            _ = try await ledger.deposit(try amount(form.amount, account), to: try account.requireID())
-            return .redirect(to: "/accounts/\(try account.requireID())?done=deposit", type: .normal)
+            let payment = try await ledger.deposit(
+                try amount(form.amount, account),
+                to: try account.requireID(),
+                key: PaymentKey(form.key, user: context.requireUser())
+            )
+            let done = payment.isRepeat ? "repeat" : "deposit"
+            return .redirect(to: "/accounts/\(try account.requireID())?done=\(done)", type: .normal)
         } catch let error as HTTPError where error.status.code < 500 {
             return try await accountPage(account, context, deposit: form, depositError: error)
                 .response(from: request, context: context)
@@ -125,8 +131,14 @@ struct WebController: Sendable {
             guard let recipient = UUID(uuidString: form.to.trimmingCharacters(in: .whitespacesAndNewlines)) else {
                 throw HTTPError(.badRequest, message: "Choose an account or enter a full account ID")
             }
-            _ = try await ledger.transfer(try amount(form.amount, account), from: try account.requireID(), to: recipient)
-            return .redirect(to: "/accounts/\(try account.requireID())?done=transfer", type: .normal)
+            let payment = try await ledger.transfer(
+                try amount(form.amount, account),
+                from: try account.requireID(),
+                to: recipient,
+                key: PaymentKey(form.key, user: context.requireUser())
+            )
+            let done = payment.isRepeat ? "repeat" : "transfer"
+            return .redirect(to: "/accounts/\(try account.requireID())?done=\(done)", type: .normal)
         } catch let error as HTTPError where error.status.code < 500 {
             return try await accountPage(account, context, transfer: form, transferError: error)
                 .response(from: request, context: context)
@@ -169,6 +181,8 @@ struct WebController: Sendable {
             balance: Money.format(account.balanceMinor, currency: currency),
             amountExample: decimals == 0 ? "10" : "10." + String(repeating: "0", count: decimals),
             notice: notice,
+            depositKey: UUID().uuidString,
+            transferKey: UUID().uuidString,
             depositAmount: deposit?.amount ?? "",
             depositError: depositError?.body,
             transferTo: transfer?.to ?? "",
@@ -233,10 +247,12 @@ struct AccountForm: Decodable {
 }
 
 struct DepositForm: Decodable {
+    let key: String
     let amount: String
 }
 
 struct TransferForm: Decodable {
+    let key: String
     let to: String
     let amount: String
 }
@@ -277,6 +293,9 @@ struct AccountPage {
     let balance: String
     let amountExample: String
     let notice: String?
+    /// New for every page, so each form can pay only once however often it is sent.
+    let depositKey: String
+    let transferKey: String
     let depositAmount: String
     let depositError: String?
     let transferTo: String

@@ -1,4 +1,6 @@
 import Foundation
+import FluentKit
+import HTTPTypes
 import Hummingbird
 import HummingbirdTesting
 
@@ -47,7 +49,25 @@ struct SignedInClient: Sendable {
     ) async throws -> TestResponse {
         var headers = headers
         headers[.authorization] = "Bearer \(token)"
+        let idempotencyKey = HTTPField.Name("Idempotency-Key")!
+        if method == .post, headers[idempotencyKey] == nil { headers[idempotencyKey] = UUID().uuidString }
         headers[.cookie] = "\(SessionCookie.name)=\(refreshToken)"
         return try await client.execute(uri: uri, method: method, headers: headers, body: body)
+    }
+}
+
+extension Ledger {
+    /// Makes a payment with a new key, as the account's own user.
+    func deposit(_ amount: Int64, to id: UUID) async throws -> AccountTransaction {
+        try await deposit(amount, to: id, key: newKey(id)).transaction
+    }
+
+    func transfer(_ amount: Int64, from sender: UUID, to recipient: UUID) async throws -> AccountTransaction {
+        try await transfer(amount, from: sender, to: recipient, key: newKey(sender)).transaction
+    }
+
+    private func newKey(_ accountID: UUID) async throws -> PaymentKey {
+        guard let userID = try await Account.find(accountID, on: fluent.db())?.userID else { throw CancellationError() }
+        return try PaymentKey(UUID().uuidString, user: CurrentUser(id: userID, email: ""))
     }
 }

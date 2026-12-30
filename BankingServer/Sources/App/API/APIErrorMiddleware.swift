@@ -29,7 +29,10 @@ struct APIErrorMiddleware: RouterMiddleware {
         if error.httpStatus == .unsupportedMediaType {
             return "Send the request body with Content-Type: application/json"
         }
-        guard let error = error.underlyingError as? DecodingError else { return "Invalid request" }
+        guard let error = error.underlyingError as? DecodingError else {
+            // For example, which required header is missing.
+            return error.causeDescription
+        }
         func path(_ context: DecodingError.Context, _ key: (any CodingKey)? = nil) -> String {
             let keys = context.codingPath + (key.map { [$0] } ?? [])
             return keys.isEmpty ? "value" : keys.map(\.stringValue).joined(separator: ".")
