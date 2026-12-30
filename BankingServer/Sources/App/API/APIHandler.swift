@@ -124,6 +124,7 @@ struct APIHandler: APIProtocol {
         let id = try await ownTransaction(input.path.transactionId, in: input.path.id)
         let metadata = try body.validated(for: id)
         try await metadata.save(replacingOn: fluent.db())
+        ledger.changes.notify(input.path.id)
         return .ok(.init(body: .json(.init(metadata))))
     }
 

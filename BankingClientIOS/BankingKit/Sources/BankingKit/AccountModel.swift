@@ -28,10 +28,16 @@ public final class AccountModel {
         while !Task.isCancelled {
             do {
                 if !hasLoaded { try await loadFirstPage() }
+                var isSynced = false
                 for try await event in try await service.events(of: account.id, after: transactions.first?.id ?? 0) {
                     isLive = true
                     problem = nil
                     apply(event)
+                    // The server does not send metadata saved while disconnected, so look once per connection.
+                    if !isSynced {
+                        try await reloadMetadata()
+                        isSynced = true
+                    }
                 }
             } catch is SignedOutError {
                 return
@@ -64,6 +70,23 @@ public final class AccountModel {
         problem = nil
     }
 
+    /// Gets the categories and notes of all transactions shown.
+    private func reloadMetadata() async throws {
+        guard let oldest = transactions.last?.id else { return }
+        var before: Int?
+        while true {
+            let page = try await service.transactions(of: account.id, before: before, limit: pageSize)
+            let loaded = Dictionary(uniqueKeysWithValues: page.map { ($0.id, $0) })
+            for index in transactions.indices {
+                guard let new = loaded[transactions[index].id] else { continue }
+                transactions[index].category = new.category
+                transactions[index].note = new.note
+            }
+            guard page.count == pageSize, let last = page.last?.id, last > oldest else { return }
+            before = last
+        }
+    }
+
     /// Shows a category and note that were just saved.
     public func apply(_ metadata: TransactionMetadata) {
         guard let index = transactions.firstIndex(where: { $0.id == metadata.transactionId }) else { return }
@@ -80,6 +103,8 @@ public final class AccountModel {
             transactions.insert(transaction, at: 0)
         case .balance(let balance):
             account.balanceMinor = balance.balanceMinor
+        case .metadata(let metadata):
+            apply(metadata)
         }
     }
 }

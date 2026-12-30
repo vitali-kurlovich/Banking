@@ -65,6 +65,35 @@ struct ModelTests {
         guard case .editing(.some) = model.state else { Issue.record("Unexpected \(model.state)"); return }
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func metadataSavedWhileDisconnectedIsLoaded() async throws {
+        // Pages of one: 2 and 1 are shown, then both get a category before the stream connects.
+        let isChanged = Mutex(false)
+        let server = FakeServer { request in
+            let path = request.path ?? ""
+            if path == "/api/login" { return (200, tokensJSON("t")) }
+            if path.hasSuffix("/events") {
+                isChanged.withLock { $0 = true }
+                return (200, "id: 2\nevent: balance\ndata: {\"balanceMinor\":200,\"currency\":\"USD\"}\n\n")
+            }
+            let id = path.contains("before=2") ? 1 : 2
+            let json = transactionJSON(id: id)
+            return (200, isChanged.withLock { $0 } ? "[\(json.dropLast()),\"category\":\"New \(id)\"}]" : "[\(json)]")
+        }
+        let service = server.service()
+        try await service.signIn(email: "a@b.c", password: "password")
+        let account = Account(id: accountID, owner: "Anna", currency: "USD", balanceMinor: 0, createdAt: .now)
+        let model = AccountModel(account: account, service: service, pageSize: 1)
+        let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
+        defer { following.cancel() }
+        while model.transactions.first?.category == nil { try await Task.sleep(for: .milliseconds(5)) }
+        await model.loadMore()
+        while model.transactions.count < 2 || model.transactions.contains(where: { $0.category == nil }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(model.transactions.map(\.category) == ["New 2", "New 1"])
+    }
+
     @Test func eventsAreAppliedOnce() throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -77,7 +106,7 @@ struct ModelTests {
         #expect(model.transactions.map(\.id) == [7])
         #expect(model.account.balanceMinor == 100)
 
-        model.apply(TransactionMetadata(transactionId: 7, category: "Food", note: ""))
+        model.apply(.metadata(.init(transactionId: 7, category: "Food", note: "")))
         model.apply(TransactionMetadata(transactionId: 8, category: "Other", note: ""))
         #expect(model.transactions.map(\.category) == ["Food"])
         #expect(model.transactions.map(\.note) == [nil])

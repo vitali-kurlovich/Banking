@@ -23,12 +23,17 @@ final class TransactionMetadata: Model, @unchecked Sendable {
     @Timestamp(key: "update_date", on: .update)
     var updateDate: Date?
 
+    /// Increases with every save of any metadata, so event streams can find what is new. Set by `save(replacingOn:)`.
+    @Field(key: "revision")
+    var revision: Int
+
     init() {}
 
     init(transactionID: Int, category: String, note: String) {
         self.transactionID = transactionID
         self.category = category
         self.note = note
+        self.revision = 0
     }
 
     static func find(transactionID: Int, on db: any Database) async throws -> TransactionMetadata? {
@@ -44,15 +49,35 @@ final class TransactionMetadata: Model, @unchecked Sendable {
         return Dictionary(uniqueKeysWithValues: found.map { ($0.transactionID, $0) })
     }
 
+    static func latestRevision(on db: any Database) async throws -> Int {
+        try await query(on: db).max(\.$revision) ?? 0
+    }
+
+    /// Metadata of the account's transactions saved after `revision`, oldest first.
+    static func changes(
+        in accountID: UUID, after revision: Int, limit: Int, on db: any Database
+    ) async throws -> [TransactionMetadata] {
+        try await query(on: db)
+            .join(AccountTransaction.self, on: \AccountTransaction.$id == \TransactionMetadata.$transactionID)
+            .filter(AccountTransaction.self, \.$accountID == accountID)
+            .filter(\.$revision > revision)
+            .sort(\.$revision)
+            .limit(limit)
+            .all()
+    }
+
     /// Creates the row or replaces the existing one, in one statement so that simultaneous requests cannot collide.
+    /// Then notify `AccountChanges`, so that open streams send the change.
     func save(replacingOn db: any Database) async throws {
         let now = Date()
         try await db.sql().raw(
             """
-            INSERT INTO transaction_metadata (transaction_id, category, note, update_date)
-            VALUES (\(bind: transactionID), \(bind: category), \(bind: note), \(bind: now))
+            INSERT INTO transaction_metadata (transaction_id, category, note, update_date, revision)
+            VALUES (\(bind: transactionID), \(bind: category), \(bind: note), \(bind: now),
+                (SELECT COALESCE(MAX(revision), 0) + 1 FROM transaction_metadata))
             ON CONFLICT (transaction_id) DO UPDATE
-            SET category = excluded.category, note = excluded.note, update_date = excluded.update_date
+            SET category = excluded.category, note = excluded.note, update_date = excluded.update_date,
+                revision = excluded.revision
             """
         ).run()
         updateDate = now
@@ -113,6 +138,24 @@ struct AddTransactionIDToMetadata: AsyncMigration {
                 """
             ).run()
             try await db.sql().raw("DROP TABLE transaction_metadata_new").run()
+        }
+    }
+}
+
+struct AddRevisionToMetadata: AsyncMigration {
+    func prepare(on database: Database) async throws {
+        try await database.transaction { db in
+            try await db.sql().raw(
+                "ALTER TABLE transaction_metadata ADD COLUMN revision INTEGER NOT NULL DEFAULT 0"
+            ).run()
+            try await db.sql().raw("CREATE INDEX transaction_metadata_revision ON transaction_metadata (revision)").run()
+        }
+    }
+
+    func revert(on database: Database) async throws {
+        try await database.transaction { db in
+            try await db.sql().raw("DROP INDEX transaction_metadata_revision").run()
+            try await db.sql().raw("ALTER TABLE transaction_metadata DROP COLUMN revision").run()
         }
     }
 }

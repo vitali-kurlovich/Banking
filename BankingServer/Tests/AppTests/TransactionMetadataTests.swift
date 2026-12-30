@@ -142,11 +142,13 @@ import Testing
 
     @Test func migrationKeepsExistingMetadata() async throws {
         try await withTransaction { db, id in
+            try await AddRevisionToMetadata().revert(on: db)
             try await AddTransactionIDToMetadata().revert(on: db)
             try await db.sql().raw(
                 "INSERT INTO transaction_metadata (id, category, note) VALUES (\(bind: id), 'Food', 'Lunch')"
             ).run()
             try await AddTransactionIDToMetadata().prepare(on: db)
+            try await AddRevisionToMetadata().prepare(on: db)
             let rows = try await TransactionMetadata.query(on: db).all()
             #expect(rows.map(\.transactionID) == [id])
             #expect(rows.map(\.note) == ["Lunch"])

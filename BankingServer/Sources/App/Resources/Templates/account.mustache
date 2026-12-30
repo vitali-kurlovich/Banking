@@ -51,9 +51,10 @@
       {{#older}}<p><a href="?before={{.}}">Older transactions</a></p>{{/older}}
     </section>
     <script>
-      // Show new transactions as they happen. Only the balance and the list are replaced, so forms keep their text.
+      // Show new transactions, categories and notes as they happen. Only the balance and the list are replaced, so forms keep their text.
       (() => {
-        let source, timer, after = "{{newest}}";
+        let source, timer, after = "{{newest}}", synced;
+        const schedule = () => { clearTimeout(timer); timer = setTimeout(refresh, 100); };
         const refresh = async () => {
           const response = await fetch(location.href);
           if (!response.ok || response.redirected) return;
@@ -65,8 +66,14 @@
         const connect = () => {
           source?.close();
           source = new EventSource("/accounts/{{id}}/events" + (after && "?after=" + after));
-          source.addEventListener("balance", event => { after = event.lastEventId; });
-          source.addEventListener("transaction", () => { clearTimeout(timer); timer = setTimeout(refresh, 100); });
+          source.addEventListener("open", () => { synced = false; });
+          source.addEventListener("balance", event => {
+            after = event.lastEventId;
+            // Categories and notes changed while disconnected are not sent, so look once per connection.
+            if (!synced) { synced = true; schedule(); }
+          });
+          source.addEventListener("transaction", schedule);
+          source.addEventListener("metadata", schedule);
         };
         // Browsers allow only a few connections per site, so hidden tabs give theirs up and catch up later.
         const update = () => document.hidden ? source?.close() : connect();

@@ -31,7 +31,8 @@ func buildDatabase(_ location: DatabaseLocation, logger: Logger) async -> Fluent
         AddUserToAccounts(),
         CreatePaymentKeys(),
         CreateTransactionMetadata(),
-        AddTransactionIDToMetadata()
+        AddTransactionIDToMetadata(),
+        AddRevisionToMetadata()
     )
     return fluent
 }

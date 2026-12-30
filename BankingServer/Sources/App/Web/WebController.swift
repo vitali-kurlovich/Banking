@@ -236,6 +236,7 @@ struct WebController: Sendable {
                 note: form.note.replacing("\r\n", with: "\n")
             ).validated(for: transaction.requireID())
             try await metadata.save(replacingOn: fluent.db())
+            ledger.changes.notify(try account.requireID())
             let page = form.before.map { "before=\($0)&" } ?? ""
             return .redirect(to: "/accounts/\(try account.requireID())?\(page)done=metadata", type: .normal)
         } catch let error as HTTPError where error.status.code < 500 {
