@@ -10,28 +10,47 @@ import HummingbirdFluent
 struct APIHandler: APIProtocol {
     let fluent: Fluent
     let ledger: Ledger
+    let auth: AuthService
 
     func getHealth(_ input: Operations.GetHealth.Input) async throws -> Operations.GetHealth.Output {
         .ok(.init(body: .json(.init(status: "ok"))))
     }
 
+    // MARK: - Login
+
+    func register(_ input: Operations.Register.Input) async throws -> Operations.Register.Output {
+        let body = switch input.body { case .json(let body): body }
+        let session = try await auth.register(email: body.email, password: body.password)
+        return .created(.init(body: .json(.init(token: session.token, expiresAt: session.expiresAt))))
+    }
+
+    func login(_ input: Operations.Login.Input) async throws -> Operations.Login.Output {
+        let body = switch input.body { case .json(let body): body }
+        let session = try await auth.login(email: body.email, password: body.password)
+        return .ok(.init(body: .json(.init(token: session.token, expiresAt: session.expiresAt))))
+    }
+
+    func logout(_ input: Operations.Logout.Input) async throws -> Operations.Logout.Output {
+        try await auth.logout(token: APIAuth.require().token)
+        return .noContent(.init())
+    }
+
     // MARK: - Accounts
 
     func listAccounts(_ input: Operations.ListAccounts.Input) async throws -> Operations.ListAccounts.Output {
-        let accounts = try await Account.query(on: fluent.db()).sort(\.$createdAt).all()
+        let user = try APIAuth.require().user
+        let accounts = try await Account.query(on: fluent.db()).filter(\.$userID == user.id).sort(\.$createdAt).all()
         return .ok(.init(body: .json(try accounts.map(Components.Schemas.Account.init))))
     }
 
     func getAccount(_ input: Operations.GetAccount.Input) async throws -> Operations.GetAccount.Output {
-        guard let account = try await Account.find(input.path.id, on: fluent.db()) else {
-            throw HTTPError(.notFound, message: "Account not found")
-        }
+        let account = try await ownAccount(input.path.id)
         return .ok(.init(body: .json(try .init(account))))
     }
 
     func createAccount(_ input: Operations.CreateAccount.Input) async throws -> Operations.CreateAccount.Output {
         let body = switch input.body { case .json(let body): body }
-        let account = try body.validated()
+        let account = try body.validated(for: APIAuth.require().user)
         try await account.create(on: fluent.db())
         return .created(.init(body: .json(try .init(account))))
     }
@@ -40,12 +59,14 @@ struct APIHandler: APIProtocol {
 
     func createDeposit(_ input: Operations.CreateDeposit.Input) async throws -> Operations.CreateDeposit.Output {
         let body = switch input.body { case .json(let body): body }
+        _ = try await ownAccount(input.path.id)
         let transaction = try await ledger.deposit(body.amountMinor, to: input.path.id)
         return .created(.init(body: .json(try .init(transaction))))
     }
 
     func createTransfer(_ input: Operations.CreateTransfer.Input) async throws -> Operations.CreateTransfer.Output {
         let body = switch input.body { case .json(let body): body }
+        _ = try await ownAccount(body.fromAccountId)
         let transaction = try await ledger.transfer(body.amountMinor, from: body.fromAccountId, to: body.toAccountId)
         return .created(.init(body: .json(try .init(transaction))))
     }
@@ -57,8 +78,17 @@ struct APIHandler: APIProtocol {
         guard (1...100).contains(limit) else {
             throw HTTPError(.badRequest, message: "limit must be between 1 and 100")
         }
+        _ = try await ownAccount(input.path.id)
         let history = try await ledger.history(of: input.path.id, limit: limit, before: input.query.before)
         return .ok(.init(body: .json(try history.map(Components.Schemas.Transaction.init))))
+    }
+
+    /// Every operation on an account must go through this check.
+    private func ownAccount(_ id: UUID) async throws -> Account {
+        guard let account = try await Account.find(id, ownedBy: APIAuth.require().user, on: fluent.db()) else {
+            throw HTTPError(.notFound, message: "Account not found")
+        }
+        return account
     }
 }
 
@@ -66,7 +96,7 @@ struct APIHandler: APIProtocol {
 // The generator does not enforce limits such as maxLength or pattern, so they are checked in code.
 
 extension Components.Schemas.CreateAccount {
-    func validated() throws -> Account {
+    func validated(for user: CurrentUser) throws -> Account {
         let owner = owner.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...100).contains(owner.count) else {
             throw HTTPError(.badRequest, message: "owner must be 1 to 100 characters")
@@ -74,7 +104,7 @@ extension Components.Schemas.CreateAccount {
         guard currency.utf8.count == 3, currency.utf8.allSatisfy({ (65...90).contains($0) }) else {
             throw HTTPError(.badRequest, message: "currency must be a three-letter code such as USD")
         }
-        return Account(owner: owner, currency: currency)
+        return Account(owner: owner, currency: currency, userID: user.id)
     }
 }
 

@@ -34,7 +34,7 @@ import Testing
 
 @Suite struct WebTests {
     struct Browser {
-        let client: any TestClientProtocol
+        let client: SignedInClient
 
         func get(_ path: String) async throws -> (status: HTTPResponse.Status, html: String) {
             let response = try await client.execute(uri: path, method: .get)
@@ -62,8 +62,8 @@ import Testing
     }
 
     private func withBrowser(_ body: @escaping @Sendable (Browser) async throws -> Void) async throws {
-        let app = try await buildApplication(hostname: "127.0.0.1", port: 0, database: .memory, logLevel: .critical)
-        try await app.test(.router) { try await body(Browser(client: $0)) }
+        let app = try await testApplication()
+        try await app.test(.router) { try await body(Browser(client: SignedInClient($0))) }
     }
 
     private func id(_ path: String) -> String { String(path.split(separator: "/").last!) }
@@ -102,7 +102,7 @@ import Testing
             #expect(tooMuch.status == .conflict)
             #expect(tooMuch.html.contains("Insufficient funds"))
             #expect(tooMuch.html.contains(#"value="5.00""#))
-            #expect(tooMuch.html.contains(#"value="\#(id(ben))" selected"#))
+            #expect(tooMuch.html.contains(#"name="to" value="\#(id(ben))""#))
 
             let badAmount = try await browser.post("\(anna)/deposits", "amount=1%2C000")
             #expect(badAmount.status == .badRequest)
@@ -117,13 +117,14 @@ import Testing
         }
     }
 
-    @Test func onlySameCurrencyRecipientsAreOffered() async throws {
+    @Test func onlySameCurrencyAccountsAreSuggested() async throws {
         try await withBrowser { browser in
             let anna = try await browser.account("Anna")
             let euro = try await browser.account("Eva", "EUR")
+            let ben = try await browser.account("Ben")
             let page = try await browser.get(anna).html
             #expect(!page.contains(id(euro)))
-            #expect(page.contains("There are no other USD accounts"))
+            #expect(page.contains(id(ben)))
         }
     }
 

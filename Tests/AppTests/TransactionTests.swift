@@ -8,7 +8,7 @@ import Testing
 @Suite struct TransactionTests {
     /// JSON helpers around the test client.
     struct API {
-        let client: any TestClientProtocol
+        let client: SignedInClient
 
         func post(_ path: String, _ json: String) async throws -> TestResponse {
             try await client.execute(uri: path, method: .post, body: ByteBuffer(string: json))
@@ -55,8 +55,8 @@ import Testing
         database: DatabaseLocation = .memory,
         _ body: @escaping @Sendable (API) async throws -> Void
     ) async throws {
-        let app = try await buildApplication(hostname: "127.0.0.1", port: 0, database: database, logLevel: .critical)
-        try await app.test(.router) { try await body(API(client: $0)) }
+        let app = try await testApplication(database)
+        try await app.test(.router) { try await body(API(client: SignedInClient($0))) }
     }
 
     @Test func depositAndTransferAreRecorded() async throws {

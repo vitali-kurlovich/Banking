@@ -7,10 +7,10 @@ import Testing
 
 @Suite struct AccountTests {
     private func app(_ database: DatabaseLocation = .memory) async throws -> some ApplicationProtocol {
-        try await buildApplication(hostname: "127.0.0.1", port: 0, database: database, logLevel: .critical)
+        try await testApplication(database)
     }
 
-    private func create(_ json: String, _ client: some TestClientProtocol) async throws -> TestResponse {
+    private func create(_ json: String, _ client: SignedInClient) async throws -> TestResponse {
         try await client.execute(uri: "/api/accounts", method: .post, body: ByteBuffer(string: json))
     }
 
@@ -22,6 +22,7 @@ import Testing
 
     @Test func createThenFetchAndList() async throws {
         try await app().test(.router) { client in
+            let client = try await SignedInClient(client)
             let response = try await create(#"{"owner":" Anna ","currency":"USD"}"#, client)
             #expect(response.status == .created)
             let created = try decode(Components.Schemas.Account.self, response)
@@ -46,6 +47,7 @@ import Testing
     ])
     func invalidInputIsRejected(json: String) async throws {
         try await app().test(.router) { client in
+            let client = try await SignedInClient(client)
             let response = try await create(json, client)
             #expect(response.status == .badRequest)
         }
@@ -53,6 +55,7 @@ import Testing
 
     @Test func unknownAccountReturns404() async throws {
         try await app().test(.router) { client in
+            let client = try await SignedInClient(client)
             let response = try await client.execute(uri: "/api/accounts/\(UUID())", method: .get)
             #expect(response.status == .notFound)
         }
@@ -65,10 +68,12 @@ import Testing
         let database = DatabaseLocation.file(directory.appendingPathComponent("test.sqlite").path)
 
         try await app(database).test(.router) { client in
+            let client = try await SignedInClient(client)
             let response = try await create(#"{"owner":"Anna","currency":"USD"}"#, client)
             #expect(response.status == .created)
         }
         try await app(database).test(.router) { client in
+            let client = try await SignedInClient(client)
             let list = try await client.execute(uri: "/api/accounts", method: .get)
             let accounts = try decode([Components.Schemas.Account].self, list)
             #expect(accounts.map(\.owner) == ["Anna"])

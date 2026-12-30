@@ -11,22 +11,32 @@ swift test
 | Method | Path                             | Response                          |
 | ------ | -------------------------------- | --------------------------------- |
 | GET    | `/`                              | HTML home page                    |
+| GET    | `/login`, `/register`            | Sign in or create a user          |
 | GET    | `/accounts`                      | Accounts page                     |
 | GET    | `/accounts/:id`                  | Deposit, transfer and history     |
 | GET    | `/openapi.yaml`                  | This API as an OpenAPI document   |
 | GET    | `/health`                        | `{"status":"ok"}`                 |
-| GET    | `/api/accounts`                  | All accounts                      |
+| POST   | `/api/register`, `/api/login`    | Returns a token                   |
+| POST   | `/api/logout`                    | Cancels the token                 |
+| GET    | `/api/accounts`                  | Your accounts                     |
 | POST   | `/api/accounts`                  | Creates an account                |
 | GET    | `/api/accounts/:id`              | One account                       |
 | POST   | `/api/accounts/:id/deposits`     | Adds money to an account          |
 | POST   | `/api/transfers`                 | Moves money between two accounts  |
 | GET    | `/api/accounts/:id/transactions` | Account history, newest first     |
 
+Everything under `/api` except register and login needs a token:
+
 ```sh
-curl -X POST localhost:8080/api/accounts -H 'Content-Type: application/json' -d '{"owner":"Anna","currency":"USD"}'
-curl -X POST localhost:8080/api/accounts/$ID/deposits -H 'Content-Type: application/json' -d '{"amountMinor":1000}'
-curl -X POST localhost:8080/api/transfers -H 'Content-Type: application/json' -d "{\"fromAccountId\":\"$ID\",\"toAccountId\":\"$OTHER\",\"amountMinor\":300}"
-curl "localhost:8080/api/accounts/$ID/transactions?limit=20"
+curl -X POST localhost:8080/api/register -H 'Content-Type: application/json' -d '{"email":"anna@example.com","password":"a long password"}'
+TOKEN=...   # "token" from the response
+```
+
+```sh
+curl -X POST localhost:8080/api/accounts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"owner":"Anna","currency":"USD"}'
+curl -X POST localhost:8080/api/accounts/$ID/deposits -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"amountMinor":1000}'
+curl -X POST localhost:8080/api/transfers -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "{\"fromAccountId\":\"$ID\",\"toAccountId\":\"$OTHER\",\"amountMinor\":300}"
+curl "localhost:8080/api/accounts/$ID/transactions?limit=20" -H "Authorization: Bearer $TOKEN"
 ```
 
 Amounts are whole numbers in the smallest currency unit (cents for USD). Transfers need enough money and
@@ -36,6 +46,20 @@ matching currencies, otherwise they return 409 and change nothing. History retur
 Change balances only through `Sources/App/Transactions/Ledger.swift`, which keeps them in step with the history.
 
 HTML pages are added in `Sources/App/Web/WebController.swift`; API routes start in the OpenAPI document.
+
+## Login
+
+Users register with an email and password. The web pages use a cookie and the API uses a bearer token; both
+last 7 days or until sign-out. Passwords are stored as bcrypt hashes and tokens as SHA-256 hashes. People can
+only see and spend from their own accounts; other people's accounts look as if they do not exist.
+
+New API operations need a token unless listed in `APIAuthMiddleware.publicOperations`. Start any operation on
+an account with `ownAccount(_:)`, which checks who it belongs to.
+
+Accounts created before login existed belong to nobody. Register, then start the server once with
+`swift run App --claim-accounts you@example.com` to take them over.
+
+Use `--secure-cookies` when the site is served over HTTPS.
 
 ## OpenAPI
 

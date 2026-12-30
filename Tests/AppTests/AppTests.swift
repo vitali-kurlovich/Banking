@@ -9,7 +9,7 @@ import Testing
 @Suite struct AppTests {
     var app: some ApplicationProtocol {
         get async throws {
-            try await buildApplication(hostname: "127.0.0.1", port: 0, database: .memory, logLevel: .critical)
+            try await testApplication()
         }
     }
 

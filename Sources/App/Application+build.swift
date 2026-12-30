@@ -6,22 +6,29 @@ import Mustache
 import OpenAPIHummingbird
 import OpenAPIRuntime
 
-typealias AppRequestContext = BasicRequestContext
-
 func buildApplication(
     hostname: String,
     port: Int,
     database: DatabaseLocation,
-    logLevel: Logger.Level = .info
+    logLevel: Logger.Level = .info,
+    secureCookies: Bool = false,
+    passwordCost: UInt8 = 12,
+    claimAccountsFor claimEmail: String? = nil
 ) async throws -> some ApplicationProtocol {
     var logger = Logger(label: "Banking")
     logger.logLevel = logLevel
 
     let templates = try await MustacheLibrary.bundled()
     let fluent = await buildDatabase(database, logger: logger)
+    let auth = AuthService(fluent: fluent, passwordCost: passwordCost)
 
     var app = Application(
-        router: try buildRouter(templates: templates, fluent: fluent),
+        router: try buildRouter(
+            templates: templates,
+            fluent: fluent,
+            auth: auth,
+            cookie: SessionCookie(secure: secureCookies)
+        ),
         configuration: .init(
             address: .hostname(hostname, port: port),
             serverName: "Banking"
@@ -31,26 +38,42 @@ func buildApplication(
     )
     app.beforeServerStarts {
         try await fluent.migrate()
+        if let claimEmail {
+            let count = try await auth.claimUnownedAccounts(email: claimEmail)
+            fluent.logger.notice("Claimed \(count) accounts")
+        }
     }
     return app
 }
 
-func buildRouter(templates: MustacheLibrary, fluent: Fluent) throws -> Router<AppRequestContext> {
+func buildRouter(
+    templates: MustacheLibrary,
+    fluent: Fluent,
+    auth: AuthService,
+    cookie: SessionCookie
+) throws -> Router<AppRequestContext> {
     let router = Router(context: AppRequestContext.self)
     router.addMiddleware {
         LogRequestsMiddleware(.info)
     }
 
-    router.get("/") { _, _ in
-        try templates.page("home", HomePage(title: "Banking", message: "Banking server is running"))
+    let web = router.group()
+        .add(middleware: SessionMiddleware(auth: auth, cookie: cookie))
+        .add(middleware: ErrorPageMiddleware(templates: templates))
+        .add(middleware: SameOriginMiddleware())
+    web.get("/") { _, context in
+        let page = HomePage(title: "Banking", message: "Banking server is running", userEmail: context.user?.email)
+        return try templates.page("home", page)
     }
+    LoginController(templates: templates, auth: auth, cookie: cookie).addRoutes(to: web)
     let ledger = Ledger(fluent: fluent)
-    WebController(templates: templates, fluent: fluent, ledger: ledger).addRoutes(to: router)
+    WebController(templates: templates, fluent: fluent, ledger: ledger).addRoutes(to: web)
 
     // Every route in openapi.yaml, including /health.
-    try APIHandler(fluent: fluent, ledger: ledger).registerHandlers(
+    try APIHandler(fluent: fluent, ledger: ledger, auth: auth).registerHandlers(
         on: router.group().add(middleware: APIErrorMiddleware()),
-        configuration: .init(jsonEncodingOptions: [.sortedKeys, .withoutEscapingSlashes])
+        configuration: .init(jsonEncodingOptions: [.sortedKeys, .withoutEscapingSlashes]),
+        middlewares: [APIAuthMiddleware(auth: auth)]
     )
 
     let document = try openAPIDocument()
@@ -67,6 +90,7 @@ func buildRouter(templates: MustacheLibrary, fluent: Fluent) throws -> Router<Ap
 struct HomePage {
     let title: String
     let message: String
+    var userEmail: String? = nil
 }
 
 private func openAPIDocument() throws -> ByteBuffer {

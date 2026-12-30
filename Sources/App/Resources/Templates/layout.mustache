@@ -16,7 +16,9 @@
     }
     * { box-sizing: border-box; }
     body { font: 1rem/1.5 system-ui, sans-serif; max-width: 56rem; margin: 0 auto; padding: 1rem 1rem 3rem; }
-    nav { padding: .5rem 0 1rem; border-bottom: 1px solid var(--line); display: flex; gap: 1.25rem; }
+    nav { padding: .5rem 0 1rem; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+    .user { margin-left: auto; overflow-wrap: anywhere; }
+    .narrow { max-width: 26rem; margin-top: 1rem; }
     a { color: var(--accent); }
     h1 { margin: 1.5rem 0 .25rem; overflow-wrap: anywhere; }
     h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
@@ -30,6 +32,7 @@
       border: 1px solid var(--muted); border-radius: .375rem; }
     button { font: inherit; font-weight: 600; padding: .5rem 1rem; border: 0; border-radius: .375rem;
       background: var(--accent); color: var(--on-accent); cursor: pointer; }
+    button.link { background: none; color: var(--accent); font-weight: 400; padding: 0; margin-left: .5rem; text-decoration: underline; }
     button:disabled { opacity: .6; cursor: default; }
     .error { color: var(--bad); margin: 0 0 .75rem; }
     .notice { color: var(--good); font-weight: 600; }
@@ -43,7 +46,16 @@
   </style>
 </head>
 <body>
-  <nav><a href="/">Home</a> <a href="/accounts">Accounts</a></nav>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/accounts">Accounts</a>
+    {{#userEmail}}
+    <form class="user" method="post" action="/logout"><span class="muted">{{.}}</span> <button class="link">Sign out</button></form>
+    {{/userEmail}}
+    {{^userEmail}}
+    <a class="user" href="/login">Sign in</a>
+    {{/userEmail}}
+  </nav>
   <main>
 {{$content}}{{/content}}
   </main>

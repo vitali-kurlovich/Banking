@@ -3,7 +3,7 @@
 {{$content}}
     <h1>{{owner}}</h1>
     <p class="balance">{{balance}}</p>
-    <p class="muted">Account {{id}}</p>
+    <p class="muted">Account ID: {{id}}</p>
     {{#notice}}<p class="notice" role="status">{{.}}</p>{{/notice}}
     <div class="forms">
       <section>
@@ -20,17 +20,17 @@
         <form method="post" action="/accounts/{{id}}/transfers">
           {{#transferError}}<p class="error" role="alert">{{.}}</p>{{/transferError}}
           <label>To
-            <select name="to" required>
-              <option value="">Choose a {{currency}} account</option>
-              {{#recipients}}
-              <option value="{{id}}"{{#selected}} selected{{/selected}}>{{label}}</option>
-              {{/recipients}}
-            </select></label>
+            <input name="to" value="{{transferTo}}" list="own-accounts" placeholder="Account ID" autocomplete="off" required></label>
+          <datalist id="own-accounts">
+            {{#ownAccounts}}
+            <option value="{{id}}">{{owner}}</option>
+            {{/ownAccounts}}
+          </datalist>
           <label>Amount in {{currency}}
             <input name="amount" value="{{transferAmount}}" inputmode="decimal" placeholder="{{amountExample}}" autocomplete="off" required></label>
           <button>Transfer</button>
         </form>
-        {{^recipients}}<p class="muted">There are no other {{currency}} accounts to transfer to.</p>{{/recipients}}
+        <p class="muted">Pick one of your own {{currency}} accounts, or paste the account ID someone gave you.</p>
       </section>
     </div>
     <section>

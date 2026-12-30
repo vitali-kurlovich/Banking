@@ -42,7 +42,11 @@ struct ErrorPageMiddleware: RouterMiddleware {
         do {
             return try await next(request, context)
         } catch let error as HTTPError where error.status.code < 500 {
-            let page = ErrorPage(title: error.status.reasonPhrase, message: error.body ?? "Check the address and try again.")
+            let page = ErrorPage(
+                title: error.status.reasonPhrase,
+                message: error.body ?? "Check the address and try again.",
+                userEmail: context.user?.email
+            )
             return try templates.page("error", page, status: error.status).response(from: request, context: context)
         }
     }
@@ -51,4 +55,51 @@ struct ErrorPageMiddleware: RouterMiddleware {
 struct ErrorPage {
     let title: String
     let message: String
+    let userEmail: String?
+}
+
+/// Finds the signed-in user from the session cookie, if there is one.
+struct SessionMiddleware: RouterMiddleware {
+    typealias Context = AppRequestContext
+    let auth: AuthService
+    let cookie: SessionCookie
+
+    func handle(
+        _ request: Request,
+        context: Context,
+        next: (Request, Context) async throws -> Response
+    ) async throws -> Response {
+        var context = context
+        if let token = cookie.token(in: request) {
+            context.user = try await auth.user(forToken: token)
+        }
+        return try await next(request, context)
+    }
+}
+
+/// Sends visitors who are not signed in to the login page.
+struct RequireLoginMiddleware: RouterMiddleware {
+    typealias Context = AppRequestContext
+
+    func handle(
+        _ request: Request,
+        context: Context,
+        next: (Request, Context) async throws -> Response
+    ) async throws -> Response {
+        guard context.user != nil else { return .redirect(to: "/login", type: .normal) }
+        var response = try await next(request, context)
+        // Keep balances out of the browser cache, so they cannot be seen after signing out.
+        response.headers[.cacheControl] = "no-store"
+        return response
+    }
+}
+
+extension Request {
+    func decodeForm<Form: Decodable>(_ type: Form.Type, context: AppRequestContext) async throws -> Form {
+        do {
+            return try await URLEncodedFormDecoder().decode(type, from: self, context: context)
+        } catch is DecodingError {
+            throw HTTPError(.badRequest, message: "The form is incomplete.")
+        }
+    }
 }

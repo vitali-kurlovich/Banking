@@ -6,10 +6,16 @@ info:
     Accounts, deposits, transfers and transaction history.
 
     Amounts are whole numbers in the currency's smallest unit (cents for USD).
+
+    Register or log in to get a token, then send it as `Authorization: Bearer <token>`.
+    You can only see and spend from your own accounts.
+security:
+  - bearerAuth: []
 servers:
   - url: /
     description: The server this document was loaded from
 tags:
+  - name: Login
   - name: Accounts
   - name: Transactions
   - name: System
@@ -17,6 +23,7 @@ paths:
   /health:
     get:
       operationId: getHealth
+      security: []
       summary: Check that the server is running
       tags: [System]
       responses:
@@ -26,14 +33,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/register:
+    post:
+      operationId: register
+      security: []
+      summary: Create a user and sign in
+      tags: [Login]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: The user was created and signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: The email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/login:
+    post:
+      operationId: login
+      security: []
+      summary: Sign in
+      tags: [Login]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Wrong email or password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/logout:
+    post:
+      operationId: logout
+      summary: Sign out and cancel the token
+      tags: [Login]
+      responses:
+        "204":
+          description: The token no longer works
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/accounts:
     get:
       operationId: listAccounts
-      summary: List all accounts, oldest first
+      summary: List your accounts, oldest first
       tags: [Accounts]
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "200":
-          description: All accounts
+          description: Your accounts
           content:
             application/json:
               schema:
@@ -51,6 +132,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateAccount"
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "201":
           description: The new account
           content:
@@ -71,6 +154,8 @@ paths:
       summary: Get one account
       tags: [Accounts]
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "200":
           description: The account
           content:
@@ -96,6 +181,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateDeposit"
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "201":
           description: The deposit
           content:
@@ -134,6 +221,8 @@ paths:
           schema:
             type: integer
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "200":
           description: One page of transactions
           content:
@@ -161,6 +250,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateTransfer"
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "201":
           description: The sender's transaction
           content:
@@ -178,6 +269,10 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
   parameters:
     AccountID:
       name: id
@@ -193,8 +288,14 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: The token is missing, wrong or expired
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     NotFound:
-      description: The account does not exist
+      description: The account does not exist or belongs to someone else
       content:
         application/json:
           schema:
@@ -231,6 +332,29 @@ components:
         status:
           type: string
           examples: [ok]
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          examples: [anna@example.com]
+        password:
+          type: string
+          format: password
+          minLength: 8
+          description: At most 72 bytes
+    Session:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Shown only once
+        expiresAt:
+          type: string
+          format: date-time
     CreateAccount:
       type: object
       required: [owner, currency]

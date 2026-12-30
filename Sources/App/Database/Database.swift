@@ -17,6 +17,12 @@ func buildDatabase(_ location: DatabaseLocation, logger: Logger) async -> Fluent
     case .file(let path):
         fluent.databases.use(.sqlite(.file(path)), as: .sqlite)
     }
-    await fluent.migrations.add(CreateAccounts(), CreateTransactions())
+    await fluent.migrations.add(
+        CreateAccounts(),
+        CreateTransactions(),
+        CreateUsers(),
+        CreateSessions(),
+        AddUserToAccounts()
+    )
     return fluent
 }

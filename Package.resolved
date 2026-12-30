@@ -1,5 +1,5 @@
 {
-  "originHash" : "4378dc29b4e34155eb8a8dae53c99653e5731d37b666600931c3cbbd29cf39f5",
+  "originHash" : "cd5729fc6084659c8d9acf5421868e721c848f99a8dc31bf0cda9a1cf09ca9a9",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -44,6 +44,15 @@
       "state" : {
         "revision" : "036fe3db752b5b48fa207b36f7834d27275605db",
         "version" : "2.30.0"
+      }
+    },
+    {
+      "identity" : "hummingbird-auth",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hummingbird-project/hummingbird-auth.git",
+      "state" : {
+        "revision" : "b94ab03d76ce9d7c7162fbf8898d76877f623392",
+        "version" : "2.5.0"
       }
     },
     {
@@ -179,6 +188,15 @@
       "state" : {
         "revision" : "d9acf0253296504eb10d8f961ed79b8dddf83ac2",
         "version" : "1.8.0"
+      }
+    },
+    {
+      "identity" : "swift-extras-base64",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-extras/swift-extras-base64.git",
+      "state" : {
+        "revision" : "c803790ffc55c4b4f297f52ee6fbd5b0b3d046ef",
+        "version" : "1.2.0"
       }
     },
     {

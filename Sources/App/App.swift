@@ -18,12 +18,20 @@ struct AppCommand: AsyncParsableCommand {
     @Option(name: .shortAndLong, help: "Log level: trace, debug, info, notice, warning, error or critical.")
     var logLevel: Logger.Level = .info
 
+    @Flag(help: "Send the login cookie only over HTTPS. Use this whenever the site is served over HTTPS.")
+    var secureCookies = false
+
+    @Option(help: "Give accounts created before login existed to the user with this email, then start.")
+    var claimAccounts: String?
+
     func run() async throws {
         let app = try await buildApplication(
             hostname: hostname,
             port: port,
             database: .file(database),
-            logLevel: logLevel
+            logLevel: logLevel,
+            secureCookies: secureCookies,
+            claimAccountsFor: claimAccounts
         )
         try await app.runService()
     }

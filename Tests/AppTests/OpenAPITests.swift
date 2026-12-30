@@ -6,9 +6,9 @@ import Testing
 @testable import App
 
 @Suite struct OpenAPITests {
-    private func withClient(_ body: @escaping @Sendable (any TestClientProtocol) async throws -> Void) async throws {
-        let app = try await buildApplication(hostname: "127.0.0.1", port: 0, database: .memory, logLevel: .critical)
-        try await app.test(.router) { try await body($0) }
+    private func withClient(_ body: @escaping @Sendable (SignedInClient) async throws -> Void) async throws {
+        let app = try await testApplication()
+        try await app.test(.router) { try await body(SignedInClient($0)) }
     }
 
     private func message(_ response: TestResponse) throws -> String {
