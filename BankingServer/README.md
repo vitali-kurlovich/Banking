@@ -111,6 +111,9 @@ and restart. To try requests there, run `login`, copy `token` from the response,
 Swagger UI 5.36.0 is bundled in `Sources/App/Resources/Docs`, so the page loads nothing from other sites. To
 update it, replace `swagger-ui.css` and `swagger-ui-bundle.js` with the ones from the `swagger-ui-dist` package.
 
+`.github/workflows/docs.yml` publishes the same page to GitHub Pages when the document changes on `main`. That site is
+public, even while the repository is private, and cannot send requests. `Scripts/build-docs.sh <folder>` builds it locally.
+
 To add an endpoint, describe it in `openapi.yaml`, build, then implement the missing method in
 `Sources/App/API/APIHandler.swift`. Limits such as `maxLength` are documentation only; check them in code.
 

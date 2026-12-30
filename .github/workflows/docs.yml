@@ -1,0 +1,45 @@
+# Publishes the API documentation to GitHub Pages. The site is public, even while the repository is private.
+# Needs Settings > Pages > Source to be "GitHub Actions".
+name: API documentation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/docs.yml
+      - BankingServer/Scripts/build-docs.sh
+      - BankingServer/Sources/App/openapi.yaml
+      - BankingServer/Sources/App/Resources/Docs/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Let a running deployment finish; only the newest waiting one follows it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - run: BankingServer/Scripts/build-docs.sh _site
+      - uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
