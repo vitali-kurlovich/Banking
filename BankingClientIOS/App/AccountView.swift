@@ -2,9 +2,17 @@ import BankingKit
 import SwiftUI
 
 struct AccountView: View {
-    private enum Sheet: String, Identifiable {
+    private enum Sheet: Identifiable {
         case deposit, transfer
-        var id: Self { self }
+        case metadata(BankingKit.Transaction)
+
+        var id: String {
+            switch self {
+            case .deposit: "deposit"
+            case .transfer: "transfer"
+            case .metadata(let transaction): "metadata \(transaction.id)"
+            }
+        }
     }
 
     private let service: BankingService
@@ -39,7 +47,11 @@ struct AccountView: View {
                     Text("No transactions yet").foregroundStyle(.secondary)
                 }
                 ForEach(model.transactions) { transaction in
-                    TransactionRow(transaction: transaction, currency: model.account.currency)
+                    Button { sheet = .metadata(transaction) } label: {
+                        TransactionRow(transaction: transaction, currency: model.account.currency)
+                    }
+                    .tint(.primary)
+                    .accessibilityHint("Edits the category and note")
                 }
                 if model.hasMore {
                     Button("Show older") { Task { await model.loadMore() } }
@@ -57,12 +69,17 @@ struct AccountView: View {
             if scenePhase != .background { await model.follow() }
         }
         .sheet(item: $sheet) { sheet in
-            PaymentView(account: model.account, isTransfer: sheet == .transfer, service: service)
+            switch sheet {
+            case .deposit: PaymentView(account: model.account, isTransfer: false, service: service)
+            case .transfer: PaymentView(account: model.account, isTransfer: true, service: service)
+            case .metadata(let transaction):
+                MetadataView(transaction: transaction, currency: model.account.currency, service: service)
+            }
         }
     }
 }
 
-private struct TransactionRow: View {
+struct TransactionRow: View {
     let transaction: BankingKit.Transaction
     let currency: String
 
