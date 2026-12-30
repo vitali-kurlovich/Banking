@@ -109,6 +109,24 @@ struct APIHandler: APIProtocol {
         return .ok(.init(body: .json(try history.map(Components.Schemas.Transaction.init))))
     }
 
+    func getTransactionMetadata(
+        _ input: Operations.GetTransactionMetadata.Input
+    ) async throws -> Operations.GetTransactionMetadata.Output {
+        let id = try await ownTransaction(input.path.transactionId, in: input.path.id)
+        let metadata = try await TransactionMetadata.query(on: fluent.db()).filter(\.$transactionID == id).first()
+        return .ok(.init(body: .json(.init(metadata ?? .init(transactionID: id, category: "", note: "")))))
+    }
+
+    func setTransactionMetadata(
+        _ input: Operations.SetTransactionMetadata.Input
+    ) async throws -> Operations.SetTransactionMetadata.Output {
+        let body = switch input.body { case .json(let body): body }
+        let id = try await ownTransaction(input.path.transactionId, in: input.path.id)
+        let metadata = try body.validated(for: id)
+        try await metadata.save(replacingOn: fluent.db())
+        return .ok(.init(body: .json(.init(metadata))))
+    }
+
     func streamAccountEvents(
         _ input: Operations.StreamAccountEvents.Input
     ) async throws -> Operations.StreamAccountEvents.Output {
@@ -134,6 +152,17 @@ struct APIHandler: APIProtocol {
         }
         return account
     }
+
+    /// Checks that the account is the user's and that the transaction belongs to it. Returns the transaction's id.
+    private func ownTransaction(_ id: Int, in accountID: UUID) async throws -> Int {
+        _ = try await ownAccount(accountID)
+        let transaction = try await AccountTransaction.query(on: fluent.db())
+            .filter(\.$id == id)
+            .filter(\.$accountID == accountID)
+            .first()
+        guard let transaction else { throw HTTPError(.notFound, message: "Transaction not found") }
+        return try transaction.requireID()
+    }
 }
 
 // MARK: - Conversions
@@ -149,6 +178,20 @@ extension Components.Schemas.CreateAccount {
             throw HTTPError(.badRequest, message: "currency must be a three-letter code such as USD")
         }
         return Account(owner: owner, currency: currency, userID: user.id)
+    }
+}
+
+extension Components.Schemas.SetTransactionMetadata {
+    func validated(for transactionID: Int) throws -> TransactionMetadata {
+        let category = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard category.count <= 50 else {
+            throw HTTPError(.badRequest, message: "category must be at most 50 characters")
+        }
+        guard note.count <= 500 else {
+            throw HTTPError(.badRequest, message: "note must be at most 500 characters")
+        }
+        return TransactionMetadata(transactionID: transactionID, category: category, note: note)
     }
 }
 
@@ -175,6 +218,17 @@ extension Components.Schemas.Transaction {
             transferId: transaction.transferID,
             counterpartyId: transaction.counterpartyID,
             createdAt: try required(transaction.createdAt, "transactions.created_at")
+        )
+    }
+}
+
+extension Components.Schemas.TransactionMetadata {
+    init(_ metadata: TransactionMetadata) {
+        self.init(
+            transactionId: metadata.transactionID,
+            category: metadata.category,
+            note: metadata.note,
+            updateDate: metadata.updateDate
         )
     }
 }

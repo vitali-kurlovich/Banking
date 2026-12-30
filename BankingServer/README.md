@@ -28,6 +28,8 @@ swift test
 | POST   | `/api/accounts/:id/deposits`     | Adds money to an account          |
 | POST   | `/api/transfers`                 | Moves money between two accounts  |
 | GET    | `/api/accounts/:id/transactions` | Account history, newest first     |
+| GET    | `/api/accounts/:id/transactions/:transactionId/metadata` | A transaction's category and note |
+| PUT    | `/api/accounts/:id/transactions/:transactionId/metadata` | Sets the category and note |
 | GET    | `/api/accounts/:id/events`       | Live balance and transactions     |
 
 Everything under `/api` except register, login and refresh needs a token:

@@ -278,6 +278,63 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/accounts/{id}/transactions/{transactionId}/metadata:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - name: transactionId
+        in: path
+        required: true
+        description: Transaction id
+        schema:
+          type: integer
+    get:
+      operationId: getTransactionMetadata
+      summary: Get a transaction's category and note
+      description: Both are empty if they have never been set.
+      tags: [Transactions]
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: The metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionMetadata"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/TransactionNotFound"
+    put:
+      operationId: setTransactionMetadata
+      summary: Set a transaction's category and note
+      description: |
+        Replaces both values. Spaces and line breaks around them are removed. In a transfer, each side has its own
+        metadata, which the other side cannot see.
+      tags: [Transactions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTransactionMetadata"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: The saved metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionMetadata"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/TransactionNotFound"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
   /api/accounts/{id}/events:
     parameters:
       - $ref: "#/components/parameters/AccountID"
@@ -415,6 +472,12 @@ components:
             $ref: "#/components/schemas/Error"
     NotFound:
       description: The account does not exist or belongs to someone else
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TransactionNotFound:
+      description: The account has no such transaction, does not exist or belongs to someone else
       content:
         application/json:
           schema:
@@ -572,6 +635,32 @@ components:
         createdAt:
           type: string
           format: date-time
+    SetTransactionMetadata:
+      type: object
+      required: [category, note]
+      properties:
+        category:
+          type: string
+          maxLength: 50
+          examples: [Food]
+        note:
+          type: string
+          maxLength: 500
+          examples: [Lunch with Ben]
+    TransactionMetadata:
+      type: object
+      required: [transactionId, category, note]
+      properties:
+        transactionId:
+          type: integer
+        category:
+          type: string
+        note:
+          type: string
+        updateDate:
+          type: string
+          format: date-time
+          description: When the category and note were last saved. Absent if they have never been set.
     Error:
       type: object
       required: [error]

@@ -2,6 +2,7 @@ import Foundation
 
 public typealias Account = Components.Schemas.Account
 public typealias Transaction = Components.Schemas.Transaction
+public typealias TransactionMetadata = Components.Schemas.TransactionMetadata
 public typealias Balance = Components.Schemas.Balance
 typealias Tokens = Components.Schemas.Session
 

@@ -103,6 +103,27 @@ public struct BankingService: Sendable {
         }
     }
 
+    /// The category and note are empty if they have never been set.
+    public func metadata(of transaction: Transaction) async throws -> TransactionMetadata {
+        try await unwrappingErrors {
+            try await client.getTransactionMetadata(
+                path: .init(id: transaction.accountId, transactionId: transaction.id)
+            ).ok.body.json
+        }
+    }
+
+    /// Replaces both values. Returns them as saved, without surrounding spaces.
+    public func setMetadata(
+        of transaction: Transaction, category: String, note: String
+    ) async throws -> TransactionMetadata {
+        try await unwrappingErrors {
+            try await client.setTransactionMetadata(
+                path: .init(id: transaction.accountId, transactionId: transaction.id),
+                body: .json(.init(category: category, note: note))
+            ).ok.body.json
+        }
+    }
+
     /// Repeating a payment with the same key never moves money twice. `PaymentModel` manages the keys.
     func send(_ payment: Payment, key: String) async throws -> Transaction {
         try await unwrappingErrors {

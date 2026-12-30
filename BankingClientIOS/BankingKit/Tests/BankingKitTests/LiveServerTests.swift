@@ -23,6 +23,17 @@ struct LiveServerTests {
         let first = try await service.send(deposit, key: "same")
         #expect(try await service.send(deposit, key: "same") == first)
 
+        #expect(try await service.metadata(of: first) == TransactionMetadata(transactionId: first.id, category: "", note: ""))
+        let metadata = try await service.setMetadata(of: first, category: " Salary ", note: "June")
+        #expect(metadata.transactionId == first.id)
+        #expect(metadata.category == "Salary")
+        #expect(metadata.note == "June")
+        #expect(metadata.updateDate != nil)
+        #expect(try await service.metadata(of: first) == metadata)
+        await #expect(throws: APIError(status: 400, message: "category must be at most 50 characters")) {
+            try await service.setMetadata(of: first, category: String(repeating: "a", count: 51), note: "")
+        }
+
         let model = AccountModel(account: to, service: service, pageSize: 2)
         let following = Task { await model.follow(retryDelay: .milliseconds(100)) }
         defer { following.cancel() }
