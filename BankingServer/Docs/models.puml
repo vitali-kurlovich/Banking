@@ -3,6 +3,10 @@
 ' Render with: plantuml -tsvg Docs/models.puml
 title Banking server: database models
 
+' configuration
+
+skinparam linetype ortho
+
 hide circle
 hide methods
 skinparam nodesep 70
@@ -36,7 +40,7 @@ entity "Account\n<size:11>accounts</size>" as Account {
   createdAt : Date
 }
 
-entity "AccountTransaction\n<size:11>transactions</size>" as Transaction {
+entity "Transaction\n<size:11>transactions</size>" as Transaction {
   * id : Int {PK}
   --
   * accountID : UUID {FK}
@@ -48,7 +52,7 @@ entity "AccountTransaction\n<size:11>transactions</size>" as Transaction {
   createdAt : Date
 }
 
-enum "AccountTransaction.Kind" as Kind {
+enum "Transaction.Kind" as Kind {
   deposit
   transferOut = "transfer_out"
   transferIn = "transfer_in"

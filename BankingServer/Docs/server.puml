@@ -1,0 +1,12 @@
+@startuml server
+' The server architctre
+' Render with: plantuml -tsvg Docs/models.puml
+
+
+package "Data Model" {
+!include models.puml
+}
+
+title Banking server
+
+@enduml
