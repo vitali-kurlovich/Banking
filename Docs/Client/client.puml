@@ -1,0 +1,66 @@
+@startuml Client
+
+title Client
+
+
+skinparam linetype ortho
+skinparam nodesep 90
+skinparam ranksep 90
+
+
+
+' package "Presentation Layer" as Presentation {
+!include presentation.puml
+' }
+
+
+top to bottom direction
+
+'package "Domain Layer" as Domain {
+  
+!include domian.puml
+'}
+
+package "Service Layer" as Service {
+!include service.puml
+}
+
+
+
+
+
+cloud "API Gateway" as Gateway  {
+
+}
+
+left to right direction
+
+TransactionsCoordinator  --o Transactions
+TransactionsMetadataCoordinator  --o Metadata
+
+TransactionsViewModel  --o TransactionsCoordinator : next page 
+TransactionsViewModel  ..o StorageReader : recive transactions, balance updates
+
+
+EditMetadataViewModel --o TransactionsMetadataCoordinator : save metadata
+EditMetadataViewModel ..o StorageReader
+
+
+
+
+
+
+
+
+TransactionsWatcher --o Events
+BalanceWatcher --o Events
+MetadataWatcher --o Events
+
+
+
+
+OpenAPI --o  Gateway
+
+
+
+@enduml
