@@ -1,0 +1,5 @@
+@startuml server
+
+title Banking server
+
+@enduml

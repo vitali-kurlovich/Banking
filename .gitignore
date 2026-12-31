@@ -7,3 +7,4 @@
 *.sqlite-*
 # Rendered from the .puml files
 BankingServer/Docs/*.svg
+/Docs/**/*.svg
