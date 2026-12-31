@@ -17,6 +17,9 @@ OpenAPIGenerator plugin: choose **Trust & Enable**. On the command line, pass `-
 - `App`: the screens.
 - `BankingKit`: everything else, as a Swift package that is tested without a simulator.
 
+Accounts and history are also saved on the device with SwiftData (`BankingStorage`), so they appear at once and can be
+read offline. The server's answers replace this copy, and it is erased when the session ends.
+
 The API client is generated on every build from the server's `openapi.yaml`, which `BankingKit` links to. A change there
 that the app does not handle is a compile error.
 
@@ -42,4 +45,6 @@ during development, start the server with `--hostname 0.0.0.0` and set the Debug
   pay twice.
 - Refresh tokens only through `SessionManager`. Each refresh token works once, so two refreshes at the same time would
   sign the user out.
+- Keep nothing about accounts on disk except through `BankingStorage`, so that signing out erases it. Payments always need
+  the server.
 - `Money.swift` must agree with the server's `Money.swift` on how many decimals each currency has.

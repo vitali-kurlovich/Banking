@@ -24,7 +24,7 @@ struct MetadataModelTests {
     }
 
     private nonisolated static func json(_ category: String, _ note: String) -> String {
-        #"{"transactionId":7,"category":"\#(category)","note":"\#(note)"}"#
+        #"{"transactionId":7,"accountId":"\#(accountID)","category":"\#(category)","note":"\#(note)"}"#
     }
 
     @Test func changesAreLoadedAndSaved() async throws {
@@ -43,7 +43,7 @@ struct MetadataModelTests {
         #expect(model.category == "Travel")
 
         await model.save()
-        #expect(model.state == .saved(.init(transactionId: 7, category: "Travel", note: "Lunch")))
+        #expect(model.state == .saved(.init(transactionId: 7, accountId: accountID, category: "Travel", note: "Lunch")))
         #expect(server.requests(to: path).map(\.method) == [.get, .put])
     }
 
@@ -72,7 +72,7 @@ struct MetadataModelTests {
         guard case .editing(.some) = model.state else { Issue.record("Unexpected \(model.state)"); return }
         #expect(model.category == "Food")
         await model.save()
-        #expect(model.state == .saved(.init(transactionId: 7, category: "Food", note: "")))
+        #expect(model.state == .saved(.init(transactionId: 7, accountId: accountID, category: "Food", note: "")))
     }
 
     @Test func lengthIsLimited() async throws {

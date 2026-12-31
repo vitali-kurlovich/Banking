@@ -108,6 +108,15 @@ map "PUT /api/accounts/{id}/transactions/{transactionId}/metadata" as setTransac
   errors => 400, 401, 404, 413, 415
 }
 
+map "GET /api/accounts/{id}/metadata" as listTransactionMetadata {
+  operation => listTransactionMetadata
+  login => Bearer token
+  path id => UUID
+  query lastUpdate? => date-time
+  200 => [TransactionMetadata]
+  errors => 400, 401, 404
+}
+
 map "GET /api/accounts/{id}/events" as streamAccountEvents {
   operation => streamAccountEvents
   login => Bearer token
@@ -210,6 +219,7 @@ map "SetTransactionMetadata" as SetTransactionMetadata {
 
 map "TransactionMetadata" as TransactionMetadata {
   transactionId => integer
+  accountId => UUID
   category => string
   note => string
   updateDate? => date-time
@@ -236,6 +246,7 @@ listTransactions::200 --> Transaction
 getTransactionMetadata::200 --> TransactionMetadata
 setTransactionMetadata::body --> SetTransactionMetadata
 setTransactionMetadata::200 --> TransactionMetadata
+listTransactionMetadata::200 --> TransactionMetadata
 streamAccountEvents::200 ..> Transaction
 streamAccountEvents::200 ..> Balance
 streamAccountEvents::200 ..> TransactionMetadata

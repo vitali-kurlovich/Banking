@@ -12,7 +12,7 @@ public struct BankingService: Sendable {
     private let client: Client
 
     public init(serverURL: URL, store: any TokenStore) {
-        // Ephemeral, so balances and history are not cached on disk.
+        // Ephemeral, so that only `BankingStorage`, which is erased on sign-out, keeps balances and history on disk.
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         let transport = URLSessionTransport(configuration: .init(session: URLSession(configuration: configuration)))
@@ -100,6 +100,13 @@ public struct BankingService: Sendable {
         try await unwrappingErrors {
             try await client.listTransactions(path: .init(id: id), query: .init(limit: limit, before: before)).ok.body
                 .json
+        }
+    }
+
+    /// Categories and notes saved at `date` or later, or all of them if it is nil. Oldest change first.
+    func metadata(ofAccount id: UUID, since date: Date?) async throws -> [TransactionMetadata] {
+        try await unwrappingErrors {
+            try await client.listTransactionMetadata(path: .init(id: id), query: .init(lastUpdate: date)).ok.body.json
         }
     }
 

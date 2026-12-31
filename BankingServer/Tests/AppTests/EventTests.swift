@@ -100,10 +100,10 @@ import Testing
         try await withSetup { setup in
             let anna = try await setup.account()
             let ben = try await setup.account()
-            let first = try await setup.ledger.deposit(1000, to: anna).requireID()
-            let sent = try await setup.ledger.transfer(300, from: anna, to: ben).requireID()
-            func save(_ id: Int, _ category: String) async throws {
-                try await TransactionMetadata(transactionID: id, category: category, note: "")
+            let first = try await setup.ledger.deposit(1000, to: anna)
+            let sent = try await setup.ledger.transfer(300, from: anna, to: ben)
+            func save(_ transaction: AccountTransaction, _ category: String) async throws {
+                try await TransactionMetadata(for: transaction, category: category, note: "")
                     .save(replacingOn: setup.fluent.db())
                 setup.changes.notify(anna, ben)
             }
@@ -116,8 +116,8 @@ import Testing
 
             try await save(first, "Salary")
             let change = try await text(annas.next())
-            #expect(change.contains("id: \(sent)\nevent: metadata\ndata: {\"category\":\"Salary\""))
-            #expect(change.contains("\"transactionId\":\(first)"))
+            #expect(change.contains("id: \(try sent.requireID())\nevent: metadata\ndata: {\"accountId\":\"\(anna)\",\"category\":\"Salary\""))
+            #expect(change.contains("\"transactionId\":\(try first.requireID())"))
             #expect(!change.contains("event: balance"))
             #expect(try await text(bens.next()) == ": keep-alive\n\n")
 

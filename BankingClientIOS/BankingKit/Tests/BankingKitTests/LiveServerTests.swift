@@ -23,9 +23,11 @@ struct LiveServerTests {
         let first = try await service.send(deposit, key: "same")
         #expect(try await service.send(deposit, key: "same") == first)
 
-        #expect(try await service.metadata(of: first) == TransactionMetadata(transactionId: first.id, category: "", note: ""))
+        let empty = TransactionMetadata(transactionId: first.id, accountId: from.id, category: "", note: "")
+        #expect(try await service.metadata(of: first) == empty)
         let metadata = try await service.setMetadata(of: first, category: " Salary ", note: "June")
         #expect(metadata.transactionId == first.id)
+        #expect(metadata.accountId == from.id)
         #expect(metadata.category == "Salary")
         #expect(metadata.note == "June")
         #expect(metadata.updateDate != nil)
@@ -35,7 +37,7 @@ struct LiveServerTests {
             try await service.setMetadata(of: first, category: String(repeating: "a", count: 51), note: "")
         }
 
-        let model = AccountModel(account: to, service: service, pageSize: 2)
+        let model = AccountModel(account: to, service: service, storage: memoryStorage(), pageSize: 2)
         let following = Task { await model.follow(retryDelay: .milliseconds(100)) }
         defer { following.cancel() }
         try await waitUntil { model.isLive }
@@ -53,7 +55,15 @@ struct LiveServerTests {
         _ = try await service.setMetadata(of: model.transactions[1], category: "Gift", note: "")
         try await waitUntil { model.transactions[1].category == "Gift" }
 
-        let history = AccountModel(account: to, service: service, pageSize: 2)
+        // Saved while disconnected.
+        following.cancel()
+        await following.value
+        _ = try await service.setMetadata(of: model.transactions[2], category: "Missed", note: "")
+        let returning = Task { await model.follow(retryDelay: .milliseconds(100)) }
+        defer { returning.cancel() }
+        try await waitUntil { model.transactions[2].category == "Missed" }
+
+        let history = AccountModel(account: to, service: service, storage: memoryStorage(), pageSize: 2)
         let loading = Task { await history.follow() }
         defer { loading.cancel() }
         try await waitUntil { history.hasLoaded }

@@ -13,6 +13,10 @@ final class TransactionMetadata: Model, @unchecked Sendable {
     @Field(key: "transaction_id")
     var transactionID: Int
 
+    /// The transaction's account, repeated here to find an account's metadata without reading its transactions.
+    @Field(key: "account_id")
+    var accountID: UUID
+
     @Field(key: "category")
     var category: String
 
@@ -29,8 +33,9 @@ final class TransactionMetadata: Model, @unchecked Sendable {
 
     init() {}
 
-    init(transactionID: Int, category: String, note: String) {
-        self.transactionID = transactionID
+    init(for transaction: AccountTransaction, category: String, note: String) throws {
+        self.transactionID = try transaction.requireID()
+        self.accountID = transaction.accountID
         self.category = category
         self.note = note
         self.revision = 0
@@ -49,6 +54,13 @@ final class TransactionMetadata: Model, @unchecked Sendable {
         return Dictionary(uniqueKeysWithValues: found.map { ($0.transactionID, $0) })
     }
 
+    /// Metadata of the account's transactions saved at `date` or later, oldest change first. Nil means all.
+    static func list(in accountID: UUID, since date: Date?, on db: any Database) async throws -> [TransactionMetadata] {
+        let query = query(on: db).filter(\.$accountID == accountID).sort(\.$revision)
+        if let date { query.filter(\.$updateDate >= date) }
+        return try await query.all()
+    }
+
     static func latestRevision(on db: any Database) async throws -> Int {
         try await query(on: db).max(\.$revision) ?? 0
     }
@@ -58,8 +70,7 @@ final class TransactionMetadata: Model, @unchecked Sendable {
         in accountID: UUID, after revision: Int, limit: Int, on db: any Database
     ) async throws -> [TransactionMetadata] {
         try await query(on: db)
-            .join(AccountTransaction.self, on: \AccountTransaction.$id == \TransactionMetadata.$transactionID)
-            .filter(AccountTransaction.self, \.$accountID == accountID)
+            .filter(\.$accountID == accountID)
             .filter(\.$revision > revision)
             .sort(\.$revision)
             .limit(limit)
@@ -72,8 +83,8 @@ final class TransactionMetadata: Model, @unchecked Sendable {
         let now = Date()
         try await db.sql().raw(
             """
-            INSERT INTO transaction_metadata (transaction_id, category, note, update_date, revision)
-            VALUES (\(bind: transactionID), \(bind: category), \(bind: note), \(bind: now),
+            INSERT INTO transaction_metadata (transaction_id, account_id, category, note, update_date, revision)
+            VALUES (\(bind: transactionID), \(bind: accountID), \(bind: category), \(bind: note), \(bind: now),
                 (SELECT COALESCE(MAX(revision), 0) + 1 FROM transaction_metadata))
             ON CONFLICT (transaction_id) DO UPDATE
             SET category = excluded.category, note = excluded.note, update_date = excluded.update_date,
@@ -156,6 +167,63 @@ struct AddRevisionToMetadata: AsyncMigration {
         try await database.transaction { db in
             try await db.sql().raw("DROP INDEX transaction_metadata_revision").run()
             try await db.sql().raw("ALTER TABLE transaction_metadata DROP COLUMN revision").run()
+        }
+    }
+}
+
+/// Adds `account_id`, taken from each row's transaction. SQLite cannot add a required reference to an existing table,
+/// so the table is rebuilt and its rows are copied.
+struct AddAccountIDToMetadata: AsyncMigration {
+    func prepare(on database: Database) async throws {
+        try await database.transaction { db in
+            try await db.sql().raw("ALTER TABLE transaction_metadata RENAME TO transaction_metadata_old").run()
+            try await db.schema(TransactionMetadata.schema)
+                .field("id", .int, .identifier(auto: true))
+                .field("transaction_id", .int, .required, .references(AccountTransaction.schema, "id"))
+                .field("account_id", .uuid, .required, .references(Account.schema, "id"))
+                .field("category", .string, .required)
+                .field("note", .string, .required)
+                .field("update_date", .datetime, .required)
+                .field("revision", .int, .required)
+                .unique(on: "transaction_id")
+                .create()
+            try await db.sql().raw(
+                """
+                INSERT INTO transaction_metadata (id, transaction_id, account_id, category, note, update_date, revision)
+                SELECT old.id, old.transaction_id, transactions.account_id, old.category, old.note, old.update_date,
+                    old.revision
+                FROM transaction_metadata_old AS old JOIN transactions ON transactions.id = old.transaction_id
+                """
+            ).run()
+            // Also removes its index, whose name is used again below.
+            try await db.sql().raw("DROP TABLE transaction_metadata_old").run()
+            try await db.sql().raw("CREATE INDEX transaction_metadata_revision ON transaction_metadata (revision)").run()
+            try await db.sql().raw(
+                "CREATE INDEX transaction_metadata_account ON transaction_metadata (account_id, revision)"
+            ).run()
+        }
+    }
+
+    func revert(on database: Database) async throws {
+        try await database.transaction { db in
+            try await db.sql().raw("ALTER TABLE transaction_metadata RENAME TO transaction_metadata_new").run()
+            try await db.schema(TransactionMetadata.schema)
+                .field("id", .int, .identifier(auto: true))
+                .field("transaction_id", .int, .required, .references(AccountTransaction.schema, "id"))
+                .field("category", .string, .required)
+                .field("note", .string, .required)
+                .field("update_date", .datetime, .required)
+                .field("revision", .int, .required)
+                .unique(on: "transaction_id")
+                .create()
+            try await db.sql().raw(
+                """
+                INSERT INTO transaction_metadata (id, transaction_id, category, note, update_date, revision)
+                SELECT id, transaction_id, category, note, update_date, revision FROM transaction_metadata_new
+                """
+            ).run()
+            try await db.sql().raw("DROP TABLE transaction_metadata_new").run()
+            try await db.sql().raw("CREATE INDEX transaction_metadata_revision ON transaction_metadata (revision)").run()
         }
     }
 }
