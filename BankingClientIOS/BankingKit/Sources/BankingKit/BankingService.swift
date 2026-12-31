@@ -103,6 +103,13 @@ public struct BankingService: Sendable {
         }
     }
 
+    /// Categories and notes saved at `date` or later, or all of them if it is nil. Oldest change first.
+    func metadata(ofAccount id: UUID, since date: Date?) async throws -> [TransactionMetadata] {
+        try await unwrappingErrors {
+            try await client.listTransactionMetadata(path: .init(id: id), query: .init(lastUpdate: date)).ok.body.json
+        }
+    }
+
     /// The category and note are empty if they have never been set.
     public func metadata(of transaction: Transaction) async throws -> TransactionMetadata {
         try await unwrappingErrors {

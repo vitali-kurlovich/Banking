@@ -378,8 +378,8 @@ paths:
         - `balance`: the new balance, as a `Balance`
 
         When a category or note is saved, a `metadata` event has the new values, as a `TransactionMetadata`. Changes
-        made while you were not connected are not sent. To miss none, get the transactions again after the first event
-        of each connection.
+        made while you were not connected are not sent. To miss none, get them with `listTransactionMetadata` after the
+        first event of each connection.
 
         Each event's id is a transaction id. To continue after a lost connection, send the last id you received as
         `Last-Event-ID` or `after`. The stream ends when the token expires or you sign out; reconnect with a new token.

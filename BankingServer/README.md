@@ -72,8 +72,8 @@ curl -N localhost:8080/api/accounts/$ID/events -H "Authorization: Bearer $TOKEN"
 ```
 
 Event ids are transaction ids. After a lost connection, send the last one as `Last-Event-ID` or `?after=` to receive
-the transactions that were missed. Missed `metadata` events are not sent again, so get the transactions again after the
-first event of each connection. Streams end when the token expires or the user signs out. If you put a proxy in front of the
+the transactions that were missed. Missed `metadata` events are not sent again, so after the first event of each
+connection get what was saved since your latest `updateDate` from `/api/accounts/:id/metadata?lastUpdate=`. Streams end when the token expires or the user signs out. If you put a proxy in front of the
 server, turn off response buffering for these paths.
 
 Updates are instant for changes made by the same server process. Changes made by another process using the same

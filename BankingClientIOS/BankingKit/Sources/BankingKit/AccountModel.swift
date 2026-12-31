@@ -17,6 +17,8 @@ public final class AccountModel {
     private let storage: BankingStorage
     private let pageSize: Int
     private var isLoadingMore = false
+    /// When the newest metadata received from the server was saved.
+    private var lastMetadataUpdate: Date?
 
     public init(account: Account, service: BankingService, storage: BankingStorage, pageSize: Int = 50) {
         self.account = account
@@ -39,7 +41,7 @@ public final class AccountModel {
                     apply(event)
                     // The server does not send metadata saved while disconnected, so look once per connection.
                     if !isSynced {
-                        try await reloadMetadata()
+                        try await loadMissedMetadata()
                         isSynced = true
                     }
                 }
@@ -76,31 +78,38 @@ public final class AccountModel {
         problem = nil
     }
 
-    /// Gets the categories and notes of all transactions shown.
-    private func reloadMetadata() async throws {
-        guard let oldest = transactions.last?.id else { return }
-        var before: Int?
-        while true {
-            let page = try await service.transactions(of: account.id, before: before, limit: pageSize)
-            let loaded = Dictionary(uniqueKeysWithValues: page.map { ($0.id, $0) })
-            for index in transactions.indices {
-                guard let new = loaded[transactions[index].id] else { continue }
-                transactions[index].category = new.category
-                transactions[index].note = new.note
-            }
-            storage.save(transactions.filter { loaded[$0.id] != nil })
-            guard page.count == pageSize, let last = page.last?.id, last > oldest else { return }
-            before = last
-        }
+    /// Gets the categories and notes saved since the last ones received, or all of them the first time.
+    private func loadMissedMetadata() async throws {
+        let missed = try await service.metadata(ofAccount: account.id, since: lastMetadataUpdate)
+        apply(missed)
+        noteReceived(missed)
+    }
+
+    /// Only for metadata from the server's list or stream, which come without gaps. After a save made here, there may
+    /// still be earlier ones to get.
+    private func noteReceived(_ metadata: [TransactionMetadata]) {
+        lastMetadataUpdate = (metadata.compactMap(\.updateDate) + [lastMetadataUpdate].compactMap { $0 }).max()
     }
 
     /// Shows a category and note that were just saved.
     public func apply(_ metadata: TransactionMetadata) {
-        guard let index = transactions.firstIndex(where: { $0.id == metadata.transactionId }) else { return }
-        // The server leaves empty values out of transactions.
-        transactions[index].category = metadata.category.isEmpty ? nil : metadata.category
-        transactions[index].note = metadata.note.isEmpty ? nil : metadata.note
-        storage.save([transactions[index]])
+        apply([metadata])
+    }
+
+    private func apply(_ metadata: [TransactionMetadata]) {
+        let new = Dictionary(metadata.map { ($0.transactionId, $0) }) { $1 }
+        var changed: [Transaction] = []
+        for index in transactions.indices {
+            guard let new = new[transactions[index].id] else { continue }
+            var transaction = transactions[index]
+            // The server leaves empty values out of transactions.
+            transaction.category = new.category.isEmpty ? nil : new.category
+            transaction.note = new.note.isEmpty ? nil : new.note
+            guard transaction != transactions[index] else { continue }
+            transactions[index] = transaction
+            changed.append(transaction)
+        }
+        if !changed.isEmpty { storage.save(changed) }
     }
 
     func apply(_ event: AccountEvent) {
@@ -115,6 +124,7 @@ public final class AccountModel {
             storage.setBalance(balance.balanceMinor, of: account.id)
         case .metadata(let metadata):
             apply(metadata)
+            noteReceived([metadata])
         }
     }
 }

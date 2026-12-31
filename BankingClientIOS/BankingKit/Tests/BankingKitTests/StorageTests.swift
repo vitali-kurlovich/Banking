@@ -119,6 +119,7 @@ struct StorageTests {
             let path = request.path ?? ""
             if path == "/api/login" { return (200, tokensJSON("t")) }
             if path == "/api/accounts" { return (200, "[\(account)]") }
+            if path.hasSuffix("/metadata") { return (200, "[]") }
             if path.hasSuffix("/events") {
                 return (200, """
                     id: 2

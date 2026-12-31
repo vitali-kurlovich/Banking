@@ -67,31 +67,54 @@ struct ModelTests {
 
     @Test(.timeLimit(.minutes(1)))
     func metadataSavedWhileDisconnectedIsLoaded() async throws {
-        // Pages of one: 2 and 1 are shown, then both get a category before the stream connects.
-        let isChanged = Mutex(false)
+        func json(_ id: Int, _ category: String, second: Int) -> String {
+            """
+            {"transactionId":\(id),"accountId":"\(accountID)","category":"\(category)","note":"",\
+            "updateDate":"2026-01-01T00:00:0\(second)Z"}
+            """
+        }
+        // What is missed before each of the first three connections. The second one also sends an event.
+        let missed = ["[\(json(1, "One", second: 1)),\(json(2, "Two", second: 2))]", "[]", "[\(json(1, "", second: 4))]"]
+        let event = "id: 2\nevent: metadata\ndata: \(json(2, "Event", second: 3))\n\n"
+        let queries = Mutex<[String]>([])
         let server = FakeServer { request in
             let path = request.path ?? ""
             if path == "/api/login" { return (200, tokensJSON("t")) }
             if path.hasSuffix("/events") {
-                isChanged.withLock { $0 = true }
-                return (200, "id: 2\nevent: balance\ndata: {\"balanceMinor\":200,\"currency\":\"USD\"}\n\n")
+                let balance = "id: 2\nevent: balance\ndata: {\"balanceMinor\":200,\"currency\":\"USD\"}\n\n"
+                return (200, balance + (queries.withLock { $0.count } == 1 ? event : ""))
             }
-            let id = path.contains("before=2") ? 1 : 2
-            let json = transactionJSON(id: id)
-            return (200, isChanged.withLock { $0 } ? "[\(json.dropLast()),\"category\":\"New \(id)\"}]" : "[\(json)]")
+            if path.contains("/metadata") {
+                return queries.withLock {
+                    $0.append(path.removingPercentEncoding ?? path)
+                    return (200, $0.count <= missed.count ? missed[$0.count - 1] : "[]")
+                }
+            }
+            return (200, "[\(transactionJSON(id: 2)),\(transactionJSON(id: 1))]")
         }
         let service = server.service()
         try await service.signIn(email: "a@b.c", password: "password")
         let account = Account(id: accountID, owner: "Anna", currency: "USD", balanceMinor: 0, createdAt: .now)
-        let model = AccountModel(account: account, service: service, storage: memoryStorage(), pageSize: 1)
+        let storage = memoryStorage()
+        let model = AccountModel(account: account, service: service, storage: storage)
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
         defer { following.cancel() }
-        while model.transactions.first?.category == nil { try await Task.sleep(for: .milliseconds(5)) }
-        await model.loadMore()
-        while model.transactions.count < 2 || model.transactions.contains(where: { $0.category == nil }) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(model.transactions.map(\.category) == ["New 2", "New 1"])
+
+        while model.transactions.map(\.category) != ["Two", "One"] { try await Task.sleep(for: .milliseconds(1)) }
+        // Saved here, so it says nothing about what other devices saved before it.
+        model.apply(TransactionMetadata(
+            transactionId: 1, accountId: accountID, category: "Mine", note: "", updateDate: .distantFuture))
+        while queries.withLock({ $0.count }) < 4 { try await Task.sleep(for: .milliseconds(5)) }
+
+        #expect(model.transactions.map(\.category) == ["Event", nil])
+        #expect(storage.transactions(of: accountID) == model.transactions)
+        let path = "/api/accounts/\(accountID)/metadata"
+        #expect(queries.withLock { Array($0.prefix(4)) } == [
+            path, "\(path)?lastUpdate=2026-01-01T00:00:02Z", "\(path)?lastUpdate=2026-01-01T00:00:03Z",
+            "\(path)?lastUpdate=2026-01-01T00:00:04Z",
+        ])
+        // The transactions themselves are loaded only once.
+        #expect(server.requests(to: "/api/accounts/\(accountID)/transactions?limit=50").count == 1)
     }
 
     @Test func eventsAreAppliedOnce() throws {

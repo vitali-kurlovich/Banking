@@ -55,6 +55,14 @@ struct LiveServerTests {
         _ = try await service.setMetadata(of: model.transactions[1], category: "Gift", note: "")
         try await waitUntil { model.transactions[1].category == "Gift" }
 
+        // Saved while disconnected.
+        following.cancel()
+        await following.value
+        _ = try await service.setMetadata(of: model.transactions[2], category: "Missed", note: "")
+        let returning = Task { await model.follow(retryDelay: .milliseconds(100)) }
+        defer { returning.cancel() }
+        try await waitUntil { model.transactions[2].category == "Missed" }
+
         let history = AccountModel(account: to, service: service, storage: memoryStorage(), pageSize: 2)
         let loading = Task { await history.follow() }
         defer { loading.cancel() }
