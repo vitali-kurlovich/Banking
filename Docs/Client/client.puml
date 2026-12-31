@@ -1,8 +1,5 @@
 @startuml Client
 
-title Client
-
-
 skinparam linetype ortho
 skinparam nodesep 90
 skinparam ranksep 90
@@ -22,6 +19,9 @@ top to bottom direction
 '}
 
 !include service.puml
+
+' After the includes, because each of them sets its own title
+title Client
 
 
 
