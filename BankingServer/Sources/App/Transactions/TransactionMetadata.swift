@@ -54,6 +54,13 @@ final class TransactionMetadata: Model, @unchecked Sendable {
         return Dictionary(uniqueKeysWithValues: found.map { ($0.transactionID, $0) })
     }
 
+    /// Metadata of the account's transactions saved at `date` or later, oldest change first. Nil means all.
+    static func list(in accountID: UUID, since date: Date?, on db: any Database) async throws -> [TransactionMetadata] {
+        let query = query(on: db).filter(\.$accountID == accountID).sort(\.$revision)
+        if let date { query.filter(\.$updateDate >= date) }
+        return try await query.all()
+    }
+
     static func latestRevision(on db: any Database) async throws -> Int {
         try await query(on: db).max(\.$revision) ?? 0
     }

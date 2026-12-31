@@ -88,6 +88,59 @@ import Testing
         }
     }
 
+    @Test func isListedByLastUpdate() async throws {
+        try await testApplication().test(.router) { client in
+            let api = TransactionTests.API(client: try await SignedInClient(client))
+            let account = try await api.account(balance: 100)
+            let other = try await api.account(balance: 100)
+            let list = "/api/accounts/\(account)/metadata"
+            #expect(try await api.get(list, as: [Metadata].self) == [])
+
+            for _ in 1...2 { _ = try await api.deposit(5, to: account) }
+            let ids = try await api.history(account).map(\.id)
+            for (id, category) in [(ids[0], "Old"), (ids[1], "Food"), (ids[0], "")] {
+                #expect(try await put(api, path(account, id), category: category, note: "").status == .ok)
+            }
+            let otherID = try #require(try await api.history(other).first).id
+            #expect(try await put(api, path(other, otherID), category: "Other", note: "").status == .ok)
+
+            // The last saved comes last, also when it was cleared. Those never set and other accounts' are left out.
+            let all = try await api.get(list, as: [Metadata].self)
+            #expect(all.map(\.transactionId) == [ids[1], ids[0]])
+            #expect(all.map(\.category) == ["Food", ""])
+            #expect(all.allSatisfy { $0.accountId == account })
+
+            let latest = try #require(all.last?.updateDate)
+            func since(_ date: Date) async throws -> [Metadata] {
+                try await api.get("\(list)?lastUpdate=\(date.formatted(.iso8601))", as: [Metadata].self)
+            }
+            #expect(try await since(latest).last == all.last)
+            #expect(try await since(latest.addingTimeInterval(-3600)) == all)
+            #expect(try await since(latest.addingTimeInterval(3600)) == [])
+            #expect(try await api.client.execute(uri: "\(list)?lastUpdate=never", method: .get).status == .badRequest)
+
+            let eve = try await SignedInClient(client, email: "eve@example.com")
+            #expect(try await eve.execute(uri: list, method: .get).status == .notFound)
+        }
+    }
+
+    @Test func listStartsAtTheGivenTime() async throws {
+        try await withTransaction { db, transaction in
+            try await TransactionMetadata(for: transaction, category: "Food", note: "").save(replacingOn: db)
+            let saved = Date(timeIntervalSince1970: 1_000_000.7)
+            try await db.sql().raw("UPDATE transaction_metadata SET update_date = \(bind: saved)").run()
+            func count(since seconds: Double) async throws -> Int {
+                try await TransactionMetadata.list(
+                    in: transaction.accountID, since: Date(timeIntervalSince1970: seconds), on: db
+                ).count
+            }
+            // Clients see the time in whole seconds, so 1,000,000 has to include it.
+            #expect(try await count(since: 1_000_000) == 1)
+            #expect(try await count(since: 1_000_000.7) == 1)
+            #expect(try await count(since: 1_000_001) == 0)
+        }
+    }
+
     @Test func lengthIsLimited() async throws {
         try await testApplication().test(.router) { client in
             let api = TransactionTests.API(client: try await SignedInClient(client))

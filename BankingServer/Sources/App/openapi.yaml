@@ -331,6 +331,41 @@ paths:
           $ref: "#/components/responses/ContentTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+  /api/accounts/{id}/metadata:
+    get:
+      operationId: listTransactionMetadata
+      summary: Get the categories and notes of an account's transactions
+      description: |
+        Without `lastUpdate`, returns all of them. With it, returns only those saved at that time or later, oldest change
+        first. Transactions whose category and note have never been set are left out. If both were cleared, they are
+        returned as empty.
+
+        To get only what is new, send the latest `updateDate` you received. Times are in whole seconds, so the last
+        changes may be sent again, but none are missed.
+      tags: [Transactions]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - name: lastUpdate
+          in: query
+          description: Return only metadata saved at this time or later. Leave it out to get all.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "200":
+          description: The metadata
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TransactionMetadata"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/accounts/{id}/events:
     get:
       operationId: streamAccountEvents

@@ -109,6 +109,15 @@ struct APIHandler: APIProtocol {
         return .ok(.init(body: .json(try await Components.Schemas.Transaction.list(history, on: fluent.db()))))
     }
 
+    func listTransactionMetadata(
+        _ input: Operations.ListTransactionMetadata.Input
+    ) async throws -> Operations.ListTransactionMetadata.Output {
+        _ = try await ownAccount(input.path.id)
+        let metadata = try await TransactionMetadata.list(
+            in: input.path.id, since: input.query.lastUpdate, on: fluent.db())
+        return .ok(.init(body: .json(metadata.map { .init($0) })))
+    }
+
     func getTransactionMetadata(
         _ input: Operations.GetTransactionMetadata.Input
     ) async throws -> Operations.GetTransactionMetadata.Output {
