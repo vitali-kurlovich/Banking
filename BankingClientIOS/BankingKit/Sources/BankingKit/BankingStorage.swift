@@ -1,0 +1,224 @@
+import Foundation
+import SQLite3
+import SwiftData
+
+@Model
+final class StoredAccount {
+    #Unique<StoredAccount>([\.id])
+    var id: UUID
+    var owner: String
+    var currency: String
+    var balanceMinor: Int64
+    var createdAt: Date
+    /// The place in the server's list.
+    var position: Int
+
+    init(_ account: Account, position: Int) {
+        id = account.id
+        owner = account.owner
+        currency = account.currency
+        balanceMinor = account.balanceMinor
+        createdAt = account.createdAt
+        self.position = position
+    }
+
+    var account: Account {
+        Account(id: id, owner: owner, currency: currency, balanceMinor: balanceMinor, createdAt: createdAt)
+    }
+}
+
+@Model
+final class StoredTransaction {
+    #Unique<StoredTransaction>([\.id])
+    #Index<StoredTransaction>([\.accountID, \.id])
+    var id: Int
+    var accountID: UUID
+    var kind: String
+    var amountMinor: Int64
+    var balanceAfterMinor: Int64
+    var transferID: UUID?
+    var counterpartyID: UUID?
+    var createdAt: Date
+    var category: String?
+    var note: String?
+
+    init(_ transaction: Transaction) {
+        id = transaction.id
+        accountID = transaction.accountId
+        kind = transaction.kind.rawValue
+        amountMinor = transaction.amountMinor
+        balanceAfterMinor = transaction.balanceAfterMinor
+        transferID = transaction.transferId
+        counterpartyID = transaction.counterpartyId
+        createdAt = transaction.createdAt
+        category = transaction.category
+        note = transaction.note
+    }
+
+    /// Nil if the kind was saved by a version of the app that knew more kinds.
+    var transaction: Transaction? {
+        guard let kind = Components.Schemas.TransactionKind(rawValue: kind) else { return nil }
+        return Transaction(
+            id: id, accountId: accountID, kind: kind, amountMinor: amountMinor, balanceAfterMinor: balanceAfterMinor,
+            transferId: transferID, counterpartyId: counterpartyID, createdAt: createdAt, category: category, note: note)
+    }
+}
+
+/// A copy of the signed-in user's accounts and history on this device, to show before the server answers.
+///
+/// The server is always right: whatever it sends replaces what is here. Losing the copy does no harm, so failures to
+/// save are ignored. Use a new instance for each sign-in, and `erase()` it when the session ends.
+@MainActor
+public final class BankingStorage {
+    private let context: ModelContext
+    private var isErased = false
+
+    public init(container: ModelContainer) {
+        context = ModelContext(container)
+        context.autosaveEnabled = false
+    }
+
+    /// Opens the file for one server, creating it if needed. Never fails: at worst, nothing is kept between launches.
+    public static func container(serverURL: URL) -> ModelContainer {
+        let name = String(serverURL.absoluteString.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        return container(directory: .applicationSupportDirectory.appending(path: "Banking/\(name)"))
+    }
+
+    static func container(directory: URL) -> ModelContainer {
+        if let container = try? open(directory) { return container }
+        // Damaged, or from an incompatible version. The server has everything, so start again.
+        try? FileManager.default.removeItem(at: directory)
+        if let container = try? open(directory) { return container }
+        return inMemoryContainer()
+    }
+
+    static func inMemoryContainer() -> ModelContainer {
+        do {
+            return try ModelContainer(
+                for: StoredAccount.self, StoredTransaction.self,
+                configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        } catch {
+            fatalError("The storage models are invalid: \(error)")
+        }
+    }
+
+    private static func open(_ directory: URL) throws -> ModelContainer {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Like the session in the keychain, this stays on the device.
+        var directory = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+        return try ModelContainer(
+            for: StoredAccount.self, StoredTransaction.self,
+            configurations: ModelConfiguration(url: directory.appending(path: "bank.store"), cloudKitDatabase: .none))
+    }
+
+    // MARK: - Reading
+
+    /// In the server's order. Empty if they were never loaded.
+    func accounts() -> [Account] {
+        fetch(FetchDescriptor<StoredAccount>(sortBy: [SortDescriptor(\.position)])).map(\.account)
+    }
+
+    /// Newest first, without gaps.
+    func transactions(of id: UUID) -> [Transaction] {
+        fetch(stored(of: id)).compactMap(\.transaction)
+    }
+
+    // MARK: - Writing
+
+    /// Replaces the list of accounts, and removes the history of those that are gone.
+    func replaceAccounts(with accounts: [Account]) {
+        change {
+            var old = Dictionary(uniqueKeysWithValues: fetch(FetchDescriptor<StoredAccount>()).map { ($0.id, $0) })
+            for (position, account) in accounts.enumerated() {
+                if let stored = old.removeValue(forKey: account.id) {
+                    stored.owner = account.owner
+                    stored.currency = account.currency
+                    stored.balanceMinor = account.balanceMinor
+                    stored.position = position
+                } else {
+                    context.insert(StoredAccount(account, position: position))
+                }
+            }
+            for account in old.values {
+                fetch(stored(of: account.id)).forEach(context.delete)
+                context.delete(account)
+            }
+        }
+    }
+
+    func setBalance(_ balanceMinor: Int64, of id: UUID) {
+        change {
+            fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == id })).first?.balanceMinor = balanceMinor
+        }
+    }
+
+    /// Replaces an account's history with its newest page, because there could be a gap between it and older ones.
+    func replaceTransactions(of id: UUID, with page: [Transaction]) {
+        change {
+            let ids = Set(page.map(\.id))
+            for old in fetch(stored(of: id)) where !ids.contains(old.id) { context.delete(old) }
+            upsert(page)
+        }
+    }
+
+    /// Adds transactions next to those already saved, or updates them.
+    func save(_ transactions: [Transaction]) {
+        change { upsert(transactions) }
+    }
+
+    /// Removes everything. Later changes are ignored, so an answer that arrives late cannot bring the data back.
+    public func erase() {
+        change {
+            fetch(FetchDescriptor<StoredTransaction>()).forEach(context.delete)
+            fetch(FetchDescriptor<StoredAccount>()).forEach(context.delete)
+        }
+        isErased = true
+        for configuration in context.container.configurations where !configuration.isStoredInMemoryOnly {
+            Self.removeDeletedData(from: configuration.url)
+        }
+    }
+
+    /// SQLite leaves deleted rows readable in the file and its log until the space is used again. SwiftData has no way
+    /// to clear them, so this uses a second connection.
+    private static func removeDeletedData(from url: URL) {
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        guard sqlite3_open_v2(url.path(percentEncoded: false), &database, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK
+        else { return }
+        sqlite3_busy_timeout(database, 500)
+        sqlite3_exec(database, "VACUUM; PRAGMA wal_checkpoint(TRUNCATE)", nil, nil, nil)
+    }
+
+    private func upsert(_ transactions: [Transaction]) {
+        let ids = transactions.map(\.id)
+        let old = Dictionary(
+            uniqueKeysWithValues: fetch(FetchDescriptor<StoredTransaction>(predicate: #Predicate { ids.contains($0.id) }))
+                .map { ($0.id, $0) })
+        for transaction in transactions {
+            if let stored = old[transaction.id] {
+                // Nothing else in a transaction ever changes.
+                stored.category = transaction.category
+                stored.note = transaction.note
+            } else {
+                context.insert(StoredTransaction(transaction))
+            }
+        }
+    }
+
+    private func stored(of id: UUID) -> FetchDescriptor<StoredTransaction> {
+        FetchDescriptor(predicate: #Predicate { $0.accountID == id }, sortBy: [SortDescriptor(\.id, order: .reverse)])
+    }
+
+    private func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) -> [T] {
+        isErased ? [] : (try? context.fetch(descriptor)) ?? []
+    }
+
+    private func change(_ work: () -> Void) {
+        guard !isErased else { return }
+        work()
+        do { try context.save() } catch { context.rollback() }
+    }
+}

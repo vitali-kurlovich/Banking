@@ -83,7 +83,7 @@ struct ModelTests {
         let service = server.service()
         try await service.signIn(email: "a@b.c", password: "password")
         let account = Account(id: accountID, owner: "Anna", currency: "USD", balanceMinor: 0, createdAt: .now)
-        let model = AccountModel(account: account, service: service, pageSize: 1)
+        let model = AccountModel(account: account, service: service, storage: memoryStorage(), pageSize: 1)
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
         defer { following.cancel() }
         while model.transactions.first?.category == nil { try await Task.sleep(for: .milliseconds(5)) }
@@ -99,7 +99,7 @@ struct ModelTests {
         decoder.dateDecodingStrategy = .iso8601
         let transaction = try decoder.decode(Transaction.self, from: Data(transactionJSON(id: 7).utf8))
         let account = Account(id: accountID, owner: "Anna", currency: "USD", balanceMinor: 0, createdAt: .now)
-        let model = AccountModel(account: account, service: FakeServer { _ in (500, "") }.service())
+        let model = AccountModel(account: account, service: FakeServer { _ in (500, "") }.service(), storage: memoryStorage())
         model.apply(.transaction(transaction))
         model.apply(.transaction(transaction))
         model.apply(.balance(.init(balanceMinor: 100, currency: "USD")))

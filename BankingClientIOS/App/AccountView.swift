@@ -20,9 +20,9 @@ struct AccountView: View {
     @State private var sheet: Sheet?
     @Environment(\.scenePhase) private var scenePhase
 
-    init(account: Account, service: BankingService) {
+    init(account: Account, service: BankingService, storage: BankingStorage) {
         self.service = service
-        _model = State(initialValue: AccountModel(account: account, service: service))
+        _model = State(initialValue: AccountModel(account: account, service: service, storage: storage))
     }
 
     var body: some View {

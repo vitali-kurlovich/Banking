@@ -2,26 +2,32 @@ import BankingKit
 import SwiftUI
 
 struct AccountsView: View {
-    let service: BankingService
+    private let service: BankingService
+    private let storage: BankingStorage
     @Environment(AppSession.self) private var session
-    @State private var accounts: [Account]?
-    @State private var problem: String?
+    @State private var model: AccountsModel
     @State private var isCreating = false
+
+    init(service: BankingService, storage: BankingStorage) {
+        self.service = service
+        self.storage = storage
+        _model = State(initialValue: AccountsModel(service: service, storage: storage))
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                if let problem {
+                if let problem = model.problem {
                     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
-                ForEach(accounts ?? []) { account in
+                ForEach(model.accounts ?? []) { account in
                     NavigationLink(value: account) { AccountRow(account: account) }
                 }
             }
             .overlay {
-                if accounts == nil, problem == nil {
+                if model.accounts == nil, model.problem == nil {
                     ProgressView()
-                } else if accounts?.isEmpty == true {
+                } else if model.accounts?.isEmpty == true {
                     ContentUnavailableView {
                         Label("No accounts", systemImage: "creditcard")
                     } actions: {
@@ -30,7 +36,7 @@ struct AccountsView: View {
                 }
             }
             .navigationTitle("Accounts")
-            .navigationDestination(for: Account.self) { AccountView(account: $0, service: service) }
+            .navigationDestination(for: Account.self) { AccountView(account: $0, service: service, storage: storage) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Sign out") { session.signOut() }
@@ -39,21 +45,12 @@ struct AccountsView: View {
                     Button("New account", systemImage: "plus") { isCreating = true }
                 }
             }
-            .refreshable { await load() }
+            .refreshable { await model.load() }
             // Also runs when returning from an account, whose balance may have changed.
-            .onAppear { Task { await load() } }
+            .onAppear { Task { await model.load() } }
             .sheet(isPresented: $isCreating) {
-                NewAccountView(service: service) { accounts = (accounts ?? []) + [$0] }
+                NewAccountView(service: service) { model.add($0) }
             }
-        }
-    }
-
-    private func load() async {
-        do {
-            accounts = try await service.accounts()
-            problem = nil
-        } catch {
-            if !error.isCancellation { problem = error.localizedDescription }
         }
     }
 }

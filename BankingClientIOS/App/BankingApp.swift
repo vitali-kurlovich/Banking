@@ -1,9 +1,10 @@
 import BankingKit
+import SwiftData
 import SwiftUI
 
 @main
 struct BankingApp: App {
-    @State private var session = AppSession(service: .fromInfoPlist())
+    @State private var session = AppSession.fromInfoPlist()
 
     var body: some Scene {
         WindowGroup {
@@ -15,22 +16,31 @@ struct BankingApp: App {
 /// Whether someone is signed in, which decides what the app shows.
 @MainActor @Observable
 final class AppSession {
-    enum State { case starting, signedOut, signedIn }
+    enum State {
+        case starting, signedOut
+        case signedIn(BankingStorage)
+    }
 
     let service: BankingService
+    private let container: ModelContainer
     private(set) var state = State.starting
     /// Why the user has to sign in again.
     private(set) var notice: String?
 
-    init(service: BankingService) {
+    init(service: BankingService, container: ModelContainer) {
         self.service = service
+        self.container = container
     }
 
     func run() async {
-        state = await service.isSignedIn ? .signedIn : .signedOut
+        if await service.isSignedIn {
+            state = .signedIn(BankingStorage(container: container))
+        } else {
+            endSession()
+        }
         for await _ in service.sessionExpirations {
             notice = SignedOutError().localizedDescription
-            state = .signedOut
+            endSession()
         }
     }
 
@@ -41,12 +51,22 @@ final class AppSession {
             try await service.signIn(email: email, password: password)
         }
         notice = nil
-        state = .signedIn
+        state = .signedIn(BankingStorage(container: container))
     }
 
     func signOut() {
-        state = .signedOut
+        endSession()
         Task { await service.signOut() }
+    }
+
+    /// Leaves nothing on the device for the next user to see.
+    private func endSession() {
+        if case .signedIn(let storage) = state {
+            storage.erase()
+        } else {
+            BankingStorage(container: container).erase()
+        }
+        state = .signedOut
     }
 }
 
@@ -58,18 +78,20 @@ struct RootView: View {
             switch session.state {
             case .starting: ProgressView()
             case .signedOut: LoginView()
-            case .signedIn: AccountsView(service: session.service)
+            case .signedIn(let storage): AccountsView(service: session.service, storage: storage)
             }
         }
         .task { await session.run() }
     }
 }
 
-extension BankingService {
-    static func fromInfoPlist() -> BankingService {
+extension AppSession {
+    static func fromInfoPlist() -> AppSession {
         guard let text = Bundle.main.object(forInfoDictionaryKey: "BankingServerURL") as? String,
             let url = URL(string: text), url.host() != nil
         else { fatalError("Set BANKING_SERVER_URL in project.yml") }
-        return BankingService(serverURL: url, store: KeychainTokenStore(serverURL: url))
+        return AppSession(
+            service: BankingService(serverURL: url, store: KeychainTokenStore(serverURL: url)),
+            container: BankingStorage.container(serverURL: url))
     }
 }

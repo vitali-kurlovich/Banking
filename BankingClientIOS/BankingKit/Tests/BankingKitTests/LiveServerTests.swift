@@ -35,7 +35,7 @@ struct LiveServerTests {
             try await service.setMetadata(of: first, category: String(repeating: "a", count: 51), note: "")
         }
 
-        let model = AccountModel(account: to, service: service, pageSize: 2)
+        let model = AccountModel(account: to, service: service, storage: memoryStorage(), pageSize: 2)
         let following = Task { await model.follow(retryDelay: .milliseconds(100)) }
         defer { following.cancel() }
         try await waitUntil { model.isLive }
@@ -53,7 +53,7 @@ struct LiveServerTests {
         _ = try await service.setMetadata(of: model.transactions[1], category: "Gift", note: "")
         try await waitUntil { model.transactions[1].category == "Gift" }
 
-        let history = AccountModel(account: to, service: service, pageSize: 2)
+        let history = AccountModel(account: to, service: service, storage: memoryStorage(), pageSize: 2)
         let loading = Task { await history.follow() }
         defer { loading.cancel() }
         try await waitUntil { history.hasLoaded }

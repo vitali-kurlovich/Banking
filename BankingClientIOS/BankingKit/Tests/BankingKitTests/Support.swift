@@ -55,3 +55,12 @@ func transactionJSON(id: Int, amount: Int64 = 100) -> String {
 }
 
 func errorJSON(_ message: String) -> String { #"{"error":{"message":"\#(message)"}}"# }
+
+@MainActor
+func memoryStorage() -> BankingStorage { BankingStorage(container: BankingStorage.inMemoryContainer()) }
+
+func transaction(id: Int, amount: Int64 = 100) throws -> Transaction {
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    return try decoder.decode(Transaction.self, from: Data(transactionJSON(id: id, amount: amount).utf8))
+}
