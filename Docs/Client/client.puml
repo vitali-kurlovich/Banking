@@ -18,12 +18,10 @@ top to bottom direction
 
 'package "Domain Layer" as Domain {
   
-!include domian.puml
+!include domain.puml
 '}
 
-package "Service Layer" as Service {
 !include service.puml
-}
 
 
 
@@ -39,7 +37,7 @@ TransactionsCoordinator  --o Transactions
 TransactionsMetadataCoordinator  --o Metadata
 
 TransactionsViewModel  --o TransactionsCoordinator : next page 
-TransactionsViewModel  ..o StorageReader : recive transactions, balance updates
+TransactionsViewModel  ..o StorageReader : receive transactions, balance updates
 
 
 EditMetadataViewModel --o TransactionsMetadataCoordinator : save metadata

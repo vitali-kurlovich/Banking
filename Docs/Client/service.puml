@@ -1,4 +1,4 @@
-@startuml Presentation Layer
+@startuml Service Layer
 title Service Layer
 
 package "Service Layer" as Service {

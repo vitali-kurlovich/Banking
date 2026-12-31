@@ -1,6 +1,6 @@
-@startuml Presentation Layer
+@startuml Domain Layer
 
-title Domian Layer
+title Domain Layer
 
 
 database "Persistent Storage" as Storage {
