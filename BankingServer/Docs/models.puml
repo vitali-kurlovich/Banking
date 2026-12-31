@@ -62,6 +62,7 @@ entity "TransactionMetadata\n<size:11>transaction_metadata</size>" as Metadata {
   * id : Int {PK}
   --
   * transactionID : Int {FK, unique}
+  * accountID : UUID {FK}
   * category : String
   * note : String
   * updateDate : Date
@@ -83,6 +84,7 @@ User ||--o{ PaymentKey : sends
 Account ||--o{ Transaction : "  history"
 Account |o--o{ Transaction : "  counterparty"
 Transaction ||--o| Metadata : described by
+Account ||--o{ Metadata
 Transaction |o--o| PaymentKey : paid with
 Transaction ..> Kind
 

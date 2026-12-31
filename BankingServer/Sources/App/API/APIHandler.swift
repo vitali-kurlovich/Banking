@@ -112,17 +112,18 @@ struct APIHandler: APIProtocol {
     func getTransactionMetadata(
         _ input: Operations.GetTransactionMetadata.Input
     ) async throws -> Operations.GetTransactionMetadata.Output {
-        let id = try await ownTransaction(input.path.transactionId, in: input.path.id)
-        let metadata = try await TransactionMetadata.find(transactionID: id, on: fluent.db())
-        return .ok(.init(body: .json(.init(metadata ?? .init(transactionID: id, category: "", note: "")))))
+        let transaction = try await ownTransaction(input.path.transactionId, in: input.path.id)
+        let metadata = try await TransactionMetadata.find(transactionID: transaction.requireID(), on: fluent.db())
+            ?? .init(for: transaction, category: "", note: "")
+        return .ok(.init(body: .json(.init(metadata))))
     }
 
     func setTransactionMetadata(
         _ input: Operations.SetTransactionMetadata.Input
     ) async throws -> Operations.SetTransactionMetadata.Output {
         let body = switch input.body { case .json(let body): body }
-        let id = try await ownTransaction(input.path.transactionId, in: input.path.id)
-        let metadata = try body.validated(for: id)
+        let transaction = try await ownTransaction(input.path.transactionId, in: input.path.id)
+        let metadata = try body.validated(for: transaction)
         try await metadata.save(replacingOn: fluent.db())
         ledger.changes.notify(input.path.id)
         return .ok(.init(body: .json(.init(metadata))))
@@ -160,13 +161,13 @@ struct APIHandler: APIProtocol {
         return try .init(transaction, metadata: metadata)
     }
 
-    /// Checks that the account is the user's and that the transaction belongs to it. Returns the transaction's id.
-    private func ownTransaction(_ id: Int, in accountID: UUID) async throws -> Int {
+    /// Checks that the account is the user's and that the transaction belongs to it.
+    private func ownTransaction(_ id: Int, in accountID: UUID) async throws -> AccountTransaction {
         _ = try await ownAccount(accountID)
         guard let transaction = try await AccountTransaction.find(id, in: accountID, on: fluent.db()) else {
             throw HTTPError(.notFound, message: "Transaction not found")
         }
-        return try transaction.requireID()
+        return transaction
     }
 }
 
@@ -187,7 +188,7 @@ extension Components.Schemas.CreateAccount {
 }
 
 extension Components.Schemas.SetTransactionMetadata {
-    func validated(for transactionID: Int) throws -> TransactionMetadata {
+    func validated(for transaction: AccountTransaction) throws -> TransactionMetadata {
         let category = category.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         guard category.count <= 50 else {
@@ -196,7 +197,7 @@ extension Components.Schemas.SetTransactionMetadata {
         guard note.count <= 500 else {
             throw HTTPError(.badRequest, message: "note must be at most 500 characters")
         }
-        return TransactionMetadata(transactionID: transactionID, category: category, note: note)
+        return try TransactionMetadata(for: transaction, category: category, note: note)
     }
 }
 
@@ -238,6 +239,7 @@ extension Components.Schemas.TransactionMetadata {
     init(_ metadata: TransactionMetadata) {
         self.init(
             transactionId: metadata.transactionID,
+            accountId: metadata.accountID,
             category: metadata.category,
             note: metadata.note,
             updateDate: metadata.updateDate

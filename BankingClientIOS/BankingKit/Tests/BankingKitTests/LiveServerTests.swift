@@ -23,9 +23,11 @@ struct LiveServerTests {
         let first = try await service.send(deposit, key: "same")
         #expect(try await service.send(deposit, key: "same") == first)
 
-        #expect(try await service.metadata(of: first) == TransactionMetadata(transactionId: first.id, category: "", note: ""))
+        let empty = TransactionMetadata(transactionId: first.id, accountId: from.id, category: "", note: "")
+        #expect(try await service.metadata(of: first) == empty)
         let metadata = try await service.setMetadata(of: first, category: " Salary ", note: "June")
         #expect(metadata.transactionId == first.id)
+        #expect(metadata.accountId == from.id)
         #expect(metadata.category == "Salary")
         #expect(metadata.note == "June")
         #expect(metadata.updateDate != nil)

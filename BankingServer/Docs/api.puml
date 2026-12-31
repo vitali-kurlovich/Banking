@@ -210,6 +210,7 @@ map "SetTransactionMetadata" as SetTransactionMetadata {
 
 map "TransactionMetadata" as TransactionMetadata {
   transactionId => integer
+  accountId => UUID
   category => string
   note => string
   updateDate? => date-time

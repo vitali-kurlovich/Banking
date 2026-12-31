@@ -234,7 +234,7 @@ struct WebController: Sendable {
                 category: form.category,
                 // Browsers send line breaks as CRLF.
                 note: form.note.replacing("\r\n", with: "\n")
-            ).validated(for: transaction.requireID())
+            ).validated(for: transaction)
             try await metadata.save(replacingOn: fluent.db())
             ledger.changes.notify(try account.requireID())
             let page = form.before.map { "before=\($0)&" } ?? ""

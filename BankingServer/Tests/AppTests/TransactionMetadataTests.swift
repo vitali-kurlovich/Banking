@@ -10,7 +10,7 @@ import Testing
 @testable import App
 
 @Suite struct TransactionMetadataTests {
-    private func withTransaction(_ body: (any Database, Int) async throws -> Void) async throws {
+    private func withTransaction(_ body: (any Database, AccountTransaction) async throws -> Void) async throws {
         let fluent = await buildDatabase(.memory, logger: Logger(label: "test"))
         do {
             try await fluent.migrate()
@@ -21,7 +21,7 @@ import Testing
             let transaction = AccountTransaction(
                 accountID: try account.requireID(), kind: .deposit, amountMinor: 100, balanceAfterMinor: 100)
             try await transaction.create(on: fluent.db())
-            try await body(fluent.db(), try transaction.requireID())
+            try await body(fluent.db(), transaction)
         } catch {
             try await fluent.shutdown()
             throw error
@@ -48,12 +48,13 @@ import Testing
             let account = try await api.account(balance: 100)
             let id = try #require(try await api.history(account).first).id
             let path = path(account, id)
-            #expect(try await api.get(path, as: Metadata.self) == Metadata(transactionId: id, category: "", note: ""))
+            #expect(try await api.get(path, as: Metadata.self) == Metadata(transactionId: id, accountId: account, category: "", note: ""))
 
             let response = try await put(api, path, category: " Food ", note: "Lunch\n")
             #expect(response.status == .ok)
             let saved = try api.decode(Metadata.self, response)
             #expect(saved.transactionId == id)
+            #expect(saved.accountId == account)
             #expect(saved.category == "Food")
             #expect(saved.note == "Lunch")
             #expect(abs(try #require(saved.updateDate).timeIntervalSinceNow) < 60)
@@ -118,9 +119,10 @@ import Testing
     }
 
     @Test func isFoundByTransactionID() async throws {
-        try await withTransaction { db, id in
-            try await TransactionMetadata(transactionID: id, category: "Food", note: "Lunch").create(on: db)
-            let saved = try #require(try await TransactionMetadata.query(on: db).filter(\.$transactionID == id).first())
+        try await withTransaction { db, transaction in
+            try await TransactionMetadata(for: transaction, category: "Food", note: "Lunch").create(on: db)
+            let saved = try #require(try await TransactionMetadata.query(on: db).filter(\.$transactionID == transaction.requireID()).first())
+            #expect(saved.accountID == transaction.accountID)
             #expect(saved.updateDate != nil)
             #expect(saved.category == "Food")
             #expect(saved.note == "Lunch")
@@ -128,11 +130,11 @@ import Testing
     }
 
     @Test func replacingKeepsTheRowAndMovesTheUpdateDate() async throws {
-        try await withTransaction { db, id in
-            let old = TransactionMetadata(transactionID: id, category: "Food", note: "")
+        try await withTransaction { db, transaction in
+            let old = try TransactionMetadata(for: transaction, category: "Food", note: "")
             try await old.create(on: db)
             try await db.sql().raw("UPDATE transaction_metadata SET update_date = 0").run()
-            try await TransactionMetadata(transactionID: id, category: "Travel", note: "").save(replacingOn: db)
+            try await TransactionMetadata(for: transaction, category: "Travel", note: "").save(replacingOn: db)
             let rows = try await TransactionMetadata.query(on: db).all()
             #expect(rows.map(\.id) == [old.id])
             #expect(rows.map(\.category) == ["Travel"])
@@ -141,7 +143,9 @@ import Testing
     }
 
     @Test func migrationKeepsExistingMetadata() async throws {
-        try await withTransaction { db, id in
+        try await withTransaction { db, transaction in
+            let id = try transaction.requireID()
+            try await AddAccountIDToMetadata().revert(on: db)
             try await AddRevisionToMetadata().revert(on: db)
             try await AddTransactionIDToMetadata().revert(on: db)
             try await db.sql().raw(
@@ -149,26 +153,33 @@ import Testing
             ).run()
             try await AddTransactionIDToMetadata().prepare(on: db)
             try await AddRevisionToMetadata().prepare(on: db)
+            try await db.sql().raw("UPDATE transaction_metadata SET revision = 7").run()
+            try await AddAccountIDToMetadata().prepare(on: db)
             let rows = try await TransactionMetadata.query(on: db).all()
             #expect(rows.map(\.transactionID) == [id])
+            #expect(rows.map(\.accountID) == [transaction.accountID])
+            #expect(rows.map(\.revision) == [7])
             #expect(rows.map(\.note) == ["Lunch"])
             #expect(rows.first?.updateDate != nil)
         }
     }
 
     @Test func needsAnExistingTransaction() async throws {
-        try await withTransaction { db, id in
+        try await withTransaction { db, transaction in
+            let missing = AccountTransaction(
+                accountID: transaction.accountID, kind: .deposit, amountMinor: 1, balanceAfterMinor: 1)
+            missing.id = try transaction.requireID() + 1
             await #expect(throws: (any Error).self) {
-                try await TransactionMetadata(transactionID: id + 1, category: "Food", note: "").create(on: db)
+                try await TransactionMetadata(for: missing, category: "Food", note: "").create(on: db)
             }
         }
     }
 
     @Test func isLimitedToOnePerTransaction() async throws {
-        try await withTransaction { db, id in
-            try await TransactionMetadata(transactionID: id, category: "Food", note: "").create(on: db)
+        try await withTransaction { db, transaction in
+            try await TransactionMetadata(for: transaction, category: "Food", note: "").create(on: db)
             await #expect(throws: (any Error).self) {
-                try await TransactionMetadata(transactionID: id, category: "Travel", note: "").create(on: db)
+                try await TransactionMetadata(for: transaction, category: "Travel", note: "").create(on: db)
             }
         }
     }

@@ -662,10 +662,12 @@ components:
           examples: [Lunch with Ben]
     TransactionMetadata:
       type: object
-      required: [transactionId, category, note]
+      required: [transactionId, accountId, category, note]
       properties:
         transactionId:
           type: integer
+        accountId:
+          $ref: "#/components/schemas/UUID"
         category:
           type: string
         note:
