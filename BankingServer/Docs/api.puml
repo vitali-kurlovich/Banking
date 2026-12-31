@@ -1,0 +1,246 @@
+@startuml api
+' Generated from Sources/App/openapi.yaml by Scripts/build-api-diagram.rb. Do not edit.
+title Banking API 1.0.0
+
+left to right direction
+skinparam nodesep 20
+skinparam ranksep 120
+
+' Names ending in ? are optional. Every error with a body is an Error.
+
+package "Login" {
+map "POST /api/register" as register {
+  operation => register
+  login => not needed
+  body => Credentials
+  201 => Session
+  errors => 400, 409, 413, 415
+}
+
+map "POST /api/login" as login {
+  operation => login
+  login => not needed
+  body => Credentials
+  200 => Session
+  errors => 400, 401, 413, 415
+}
+
+map "POST /api/refresh" as refresh {
+  operation => refresh
+  login => not needed
+  body => RefreshRequest
+  200 => Session
+  errors => 400, 401, 413, 415
+}
+
+map "POST /api/logout" as logout {
+  operation => logout
+  login => Bearer token
+  204 => no content
+  errors => 401
+}
+
+}
+
+package "Accounts" {
+map "GET /api/accounts" as listAccounts {
+  operation => listAccounts
+  login => Bearer token
+  200 => [Account]
+  errors => 401
+}
+
+map "POST /api/accounts" as createAccount {
+  operation => createAccount
+  login => Bearer token
+  body => CreateAccount
+  201 => Account
+  errors => 400, 401, 413, 415
+}
+
+map "GET /api/accounts/{id}" as getAccount {
+  operation => getAccount
+  login => Bearer token
+  path id => UUID
+  200 => Account
+  errors => 400, 401, 404
+}
+
+}
+
+package "Transactions" {
+map "POST /api/accounts/{id}/deposits" as createDeposit {
+  operation => createDeposit
+  login => Bearer token
+  path id => UUID
+  header Idempotency-Key => string (1–255 chars)
+  body => CreateDeposit
+  201 => Transaction
+  errors => 400, 401, 404, 409, 413, 415, 422
+}
+
+map "GET /api/accounts/{id}/transactions" as listTransactions {
+  operation => listTransactions
+  login => Bearer token
+  path id => UUID
+  query limit? => integer (1–100)
+  query before? => integer
+  200 => [Transaction]
+  errors => 400, 401, 404
+}
+
+map "GET /api/accounts/{id}/transactions/{transactionId}/metadata" as getTransactionMetadata {
+  operation => getTransactionMetadata
+  login => Bearer token
+  path id => UUID
+  path transactionId => integer
+  200 => TransactionMetadata
+  errors => 400, 401, 404
+}
+
+map "PUT /api/accounts/{id}/transactions/{transactionId}/metadata" as setTransactionMetadata {
+  operation => setTransactionMetadata
+  login => Bearer token
+  path id => UUID
+  path transactionId => integer
+  body => SetTransactionMetadata
+  200 => TransactionMetadata
+  errors => 400, 401, 404, 413, 415
+}
+
+map "GET /api/accounts/{id}/events" as streamAccountEvents {
+  operation => streamAccountEvents
+  login => Bearer token
+  path id => UUID
+  header Last-Event-ID? => integer
+  query after? => integer
+  200 => stream of Transaction, Balance, TransactionMetadata
+  errors => 400, 401, 404
+}
+
+map "POST /api/transfers" as createTransfer {
+  operation => createTransfer
+  login => Bearer token
+  header Idempotency-Key => string (1–255 chars)
+  body => CreateTransfer
+  201 => Transaction
+  errors => 400, 401, 404, 409, 413, 415, 422
+}
+
+}
+
+package "System" {
+map "GET /health" as getHealth {
+  operation => getHealth
+  login => not needed
+  200 => Health
+}
+
+}
+
+map "Health" as Health {
+  status => string
+}
+
+map "Credentials" as Credentials {
+  email => string (up to 254 chars)
+  password => password (8+ chars)
+}
+
+map "Session" as Session {
+  token => string
+  expiresAt => date-time
+  refreshToken => string
+  refreshExpiresAt => date-time
+}
+
+map "RefreshRequest" as RefreshRequest {
+  refreshToken => string
+}
+
+map "CreateAccount" as CreateAccount {
+  owner => string (1–100 chars)
+  currency => string ^[A-Z]{3}$
+}
+
+map "Account" as Account {
+  id => UUID
+  owner => string
+  currency => string
+  balanceMinor => int64
+  createdAt => date-time
+}
+
+map "Balance" as Balance {
+  balanceMinor => int64
+  currency => string
+}
+
+map "CreateDeposit" as CreateDeposit {
+  amountMinor => AmountMinor (1–9007199254740991)
+}
+
+map "CreateTransfer" as CreateTransfer {
+  fromAccountId => UUID
+  toAccountId => UUID
+  amountMinor => AmountMinor (1–9007199254740991)
+}
+
+map "TransactionKind" as TransactionKind {
+  one of => deposit, transfer_out, transfer_in
+}
+
+map "Transaction" as Transaction {
+  id => integer
+  accountId => UUID
+  kind => TransactionKind
+  amountMinor => int64
+  balanceAfterMinor => int64
+  transferId? => UUID
+  counterpartyId? => UUID
+  createdAt => date-time
+  category? => string
+  note? => string
+}
+
+map "SetTransactionMetadata" as SetTransactionMetadata {
+  category => string (up to 50 chars)
+  note => string (up to 500 chars)
+}
+
+map "TransactionMetadata" as TransactionMetadata {
+  transactionId => integer
+  category => string
+  note => string
+  updateDate? => date-time
+}
+
+map "Error" as Error {
+  error => { message: string }
+}
+
+getHealth::200 --> Health
+register::body --> Credentials
+register::201 --> Session
+login::body --> Credentials
+login::200 --> Session
+refresh::body --> RefreshRequest
+refresh::200 --> Session
+listAccounts::200 --> Account
+createAccount::body --> CreateAccount
+createAccount::201 --> Account
+getAccount::200 --> Account
+createDeposit::body --> CreateDeposit
+createDeposit::201 --> Transaction
+listTransactions::200 --> Transaction
+getTransactionMetadata::200 --> TransactionMetadata
+setTransactionMetadata::body --> SetTransactionMetadata
+setTransactionMetadata::200 --> TransactionMetadata
+streamAccountEvents::200 ..> Transaction
+streamAccountEvents::200 ..> Balance
+streamAccountEvents::200 ..> TransactionMetadata
+createTransfer::body --> CreateTransfer
+createTransfer::201 --> Transaction
+Transaction::kind --> TransactionKind
+
+@enduml

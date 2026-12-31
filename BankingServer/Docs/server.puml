@@ -1,0 +1,79 @@
+@startuml server
+' The server architecture. Arrows point from the caller to what it uses.
+' Render with: plantuml -tsvg Docs/server.puml
+
+' Allows components next to the entities of the data model.
+allowmixing
+
+actor "Browser" as Browser
+actor "iOS app or\nother API client" as Client
+
+package "Web pages" as Web {
+  component "**Middleware**\nSessionMiddleware\nErrorPageMiddleware\nSameOriginMiddleware" as WebMiddleware
+  component "**LoginController**\nsign in, register, sign out" as LoginController
+  component "**WebController**\naccounts, payments,\ncategories and notes" as WebController
+}
+
+package "API" as API {
+  component "**Middleware**\nAPIErrorMiddleware\nAPIAuthMiddleware" as APIMiddleware
+  component "**APIHandler**\noperations in openapi.yaml" as APIHandler
+  component "**DocsController**\n/docs and /openapi.yaml" as DocsController
+}
+
+package "Login" as Login {
+  component "**AuthService**\npasswords and sessions" as AuthService
+  component "**AccessTokens**\nsigns and checks JWTs" as AccessTokens
+}
+
+package "Payments" as Payments {
+  component "**Ledger**\nthe only place that\nchanges balances" as Ledger
+}
+
+package "Live updates" as Live {
+  component "**AccountEvents**\none event stream" as AccountEvents
+  component "**AccountChanges**\nwakes open streams" as AccountChanges
+}
+
+
+package "Data Model" as Data {
+!include models.puml
+}
+
+
+
+title Banking server
+
+Browser --> WebMiddleware : HTML, session cookie
+Browser --> DocsController
+Client --> APIMiddleware : JSON, JWT
+
+WebMiddleware --> LoginController
+WebMiddleware --> WebController
+APIMiddleware --> APIHandler
+
+WebMiddleware --> AuthService
+LoginController --> AuthService
+APIMiddleware --> AuthService
+APIHandler --> AuthService
+AuthService --> AccessTokens
+
+WebController --> Ledger
+APIHandler --> Ledger
+WebController --> AccountEvents
+APIHandler --> AccountEvents
+Ledger --> AccountChanges : notifies
+AccountEvents --> AccountChanges : waits for
+
+
+
+AuthService --> Data
+Ledger --> Data
+AccountEvents --> Data
+
+
+note bottom of Data
+  SQLite through Fluent. WebController and APIHandler also read accounts,
+  and read and save categories and notes, directly. After saving they
+  notify AccountChanges.
+end note
+@enduml

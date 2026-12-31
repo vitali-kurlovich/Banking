@@ -1,0 +1,64 @@
+@startuml Client
+
+skinparam linetype ortho
+skinparam nodesep 90
+skinparam ranksep 90
+
+
+
+' package "Presentation Layer" as Presentation {
+!include presentation.puml
+' }
+
+
+top to bottom direction
+
+'package "Domain Layer" as Domain {
+  
+!include domain.puml
+'}
+
+!include service.puml
+
+' After the includes, because each of them sets its own title
+title Client
+
+
+
+
+
+cloud "API Gateway" as Gateway  {
+
+}
+
+left to right direction
+
+TransactionsCoordinator  --o Transactions
+TransactionsMetadataCoordinator  --o Metadata
+
+TransactionsViewModel  --o TransactionsCoordinator : next page 
+TransactionsViewModel  ..o StorageReader : receive transactions, balance updates
+
+
+EditMetadataViewModel --o TransactionsMetadataCoordinator : save metadata
+EditMetadataViewModel ..o StorageReader
+
+
+
+
+
+
+
+
+TransactionsWatcher --o Events
+BalanceWatcher --o Events
+MetadataWatcher --o Events
+
+
+
+
+OpenAPI --o  Gateway
+
+
+
+@enduml

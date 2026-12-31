@@ -128,6 +128,12 @@ Migrations run at startup. To change the schema, add a new migration to the end 
 `Sources/App/Database/Database.swift` rather than editing one that has already run.
 `balanceMinor` is in the smallest currency unit (cents for USD).
 
+`Docs/models.puml` is a [PlantUML](https://plantuml.com) diagram of the models. Update it when a migration changes a table.
+`Docs/api.puml` shows every API operation and schema. Do not edit it; after changing `openapi.yaml`, run
+`Scripts/build-api-diagram.rb` to generate it again.
+`Docs/server.puml` shows the whole server and includes the models. To see them, run `plantuml -tsvg Docs/*.puml`
+(`brew install plantuml`).
+
 ## HTML pages
 
 Pages are rendered with [swift-mustache](https://github.com/hummingbird-project/swift-mustache).

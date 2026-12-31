@@ -1,0 +1,35 @@
+@startuml Presentation Layer
+
+title Presentation Layer
+
+
+package "Transactions Screen" as TransactionsScreen {
+left to right direction
+[TransactionsView]
+[TransactionsViewModel]
+
+
+TransactionsViewModel --> TransactionsView : sync states
+TransactionsView -->  TransactionsViewModel : send actions
+
+}
+
+package "Edit Metadata Screen" as EditMetadataScreen {
+left to right direction
+[EditMetadataView]
+[EditMetadataViewModel]
+
+
+EditMetadataViewModel --> EditMetadataView : sync states
+EditMetadataView -->  EditMetadataViewModel : send actions
+
+}
+
+
+' note top of TransactionsViewModel
+'   Used for UI interactions, provide data for Balance and list of Transactions, 
+'   interact with componets from Business Layer
+' end note
+
+
+@enduml

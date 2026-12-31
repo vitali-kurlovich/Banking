@@ -1,0 +1,40 @@
+@startuml Domain Layer
+
+title Domain Layer
+
+
+database "Persistent Storage" as Storage {
+
+}
+
+
+component "Transactions Watcher" as TransactionsWatcher
+component "Balance Watcher" as BalanceWatcher
+component  "Metadata Watcher" as MetadataWatcher
+
+component "Transactions Coordinator" as  TransactionsCoordinator 
+
+component "Transactions Metadata Coordinator" as  TransactionsMetadataCoordinator 
+
+
+component "Storage Reader" as StorageReader
+
+
+
+
+
+
+
+TransactionsWatcher ..o  Storage : transactions event
+BalanceWatcher ..o  Storage : balance event 
+MetadataWatcher ..o  Storage : metadata event 
+
+
+StorageReader ..o  Storage 
+
+
+' TransactionsCoordinator ..o  Storage : fetched transactions 
+' TransactionsMetadataCoordinator ..o  Storage : fetched metadata 
+
+
+@enduml
