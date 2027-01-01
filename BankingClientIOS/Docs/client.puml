@@ -1,0 +1,9 @@
+@startuml ios-banking-client
+
+title iOS Client
+
+
+!include banking-api.puml
+!include banking-kit.puml
+
+@enduml
