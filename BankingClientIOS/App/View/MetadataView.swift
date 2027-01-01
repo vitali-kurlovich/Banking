@@ -10,7 +10,7 @@ struct MetadataView: View {
     @Environment(\.dismiss) private var dismiss
 
     init(
-        transaction: BankingAPI.Transaction, currency: String, service: BankingService,
+        transaction: BankingAPI.Transaction, currency: String, service: any BankingServiceProtocol,
         onSave: @escaping (TransactionMetadata) -> Void
     ) {
         self.currency = currency

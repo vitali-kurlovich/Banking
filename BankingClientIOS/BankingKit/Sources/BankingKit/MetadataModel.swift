@@ -25,10 +25,10 @@ public final class MetadataModel {
     public var category = ""
     public var note = ""
 
-    private let service: BankingService
+    private let service: any BankingServiceProtocol
     private var original = (category: "", note: "")
 
-    public init(transaction: Transaction, service: BankingService) {
+    public init(transaction: Transaction, service: any BankingServiceProtocol) {
         self.transaction = transaction
         self.service = service
     }

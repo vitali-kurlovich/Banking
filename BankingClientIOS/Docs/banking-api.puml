@@ -15,8 +15,7 @@ skinparam ranksep 60
 hide empty members
 
 package "Service" as ServicePackage {
-  struct BankingService {
-    + init(serverURL: URL, store: TokenStore)
+  interface BankingServiceProtocol <<protocol>> {
     .. Login ..
     + isSignedIn : Bool
     + sessionExpirations : AsyncStream<Void>
@@ -34,6 +33,9 @@ package "Service" as ServicePackage {
     + setMetadata(of: Transaction, category, note) : TransactionMetadata
     + send(Payment, key) : Transaction
     + events(of: id, after: lastID) : AsyncThrowingStream<AccountEvent>
+  }
+  struct BankingService {
+    + init(serverURL: URL, store: TokenStore)
   }
 }
 
@@ -126,6 +128,7 @@ package "Errors" as Errors {
 
 file "openapi.yaml\n(the server's)" as Spec
 
+BankingServiceProtocol <|.. BankingService
 BankingService *-- SessionManager
 BankingService *-- Client
 SessionManager o-- TokenStore
@@ -141,13 +144,13 @@ AuthMiddleware --> SessionManager : gets and replaces tokens
 ErrorMiddleware ..> APIError : throws
 SessionManager ..> SignedOutError : throws
 
-BankingService ..> AccountEvent : streams
-BankingService ..> Payment : sends
+BankingServiceProtocol ..> AccountEvent : streams
+BankingServiceProtocol ..> Payment : sends
 AccountEvent --> Transaction
 AccountEvent --> Balance
 Transaction --> TransactionKind
 AccountEvent --> TransactionMetadata
-BankingService ..> Account
+BankingServiceProtocol ..> Account
 
 Spec ..> Client : generates on every build
 

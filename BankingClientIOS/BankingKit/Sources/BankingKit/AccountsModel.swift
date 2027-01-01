@@ -9,10 +9,10 @@ public final class AccountsModel {
     public private(set) var accounts: [Account]?
     public private(set) var problem: String?
 
-    private let service: BankingService
+    private let service: any BankingServiceProtocol
     private let storage: BankingStorage
 
-    public init(service: BankingService, storage: BankingStorage) {
+    public init(service: any BankingServiceProtocol, storage: BankingStorage) {
         self.service = service
         self.storage = storage
     }

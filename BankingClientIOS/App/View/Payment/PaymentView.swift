@@ -6,7 +6,7 @@ import SwiftUI
 struct PaymentView: View {
     let account: Account
     let isTransfer: Bool
-    private let service: BankingService
+    private let service: any BankingServiceProtocol
     @State private var model: PaymentModel
     @State private var amount = ""
     @State private var recipients: [Account] = []
@@ -15,7 +15,7 @@ struct PaymentView: View {
     @State private var otherID = ""
     @Environment(\.dismiss) private var dismiss
 
-    init(account: Account, isTransfer: Bool, service: BankingService) {
+    init(account: Account, isTransfer: Bool, service: any BankingServiceProtocol) {
         self.account = account
         self.isTransfer = isTransfer
         self.service = service

@@ -108,7 +108,7 @@ package "BankingKit" as Kit {
 }
 
 package "BankingAPI" as API {
-  struct BankingService
+  interface BankingServiceProtocol <<protocol>>
 }
 
 AppSession --> BankingStorage : erases when the\nsession ends
@@ -126,8 +126,8 @@ BankingStorage --> StoredAccount
 BankingStorage --> StoredTransaction
 StoredAccount "1" .. "0..*" StoredTransaction : accountID
 
-' All four models call BankingService. One arrow for the package keeps the diagram readable.
-Kit --> API : every model calls\nBankingService
+' All four models call BankingServiceProtocol. One arrow for the package keeps the diagram readable.
+Kit --> API : every model calls\nBankingServiceProtocol
 
 note bottom of PaymentState
   unconfirmed: no answer arrived, so it is not known

@@ -16,12 +16,12 @@ struct AccountView: View {
         }
     }
 
-    private let service: BankingService
+    private let service: any BankingServiceProtocol
     @State private var model: AccountModel
     @State private var sheet: Sheet?
     @Environment(\.scenePhase) private var scenePhase
 
-    init(account: Account, service: BankingService, storage: BankingStorage) {
+    init(account: Account, service: any BankingServiceProtocol, storage: BankingStorage) {
         self.service = service
         _model = State(initialValue: AccountModel(account: account, service: service, storage: storage))
     }

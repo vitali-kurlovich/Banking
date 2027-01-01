@@ -3,13 +3,13 @@ import BankingKit
 import SwiftUI
 
 struct AccountsView: View {
-    private let service: BankingService
+    private let service: any BankingServiceProtocol
     private let storage: BankingStorage
     @Environment(AppSession.self) private var session
     @State private var model: AccountsModel
     @State private var isCreating = false
 
-    init(service: BankingService, storage: BankingStorage) {
+    init(service: any BankingServiceProtocol, storage: BankingStorage) {
         self.service = service
         self.storage = storage
         _model = State(initialValue: AccountsModel(service: service, storage: storage))
@@ -70,7 +70,7 @@ private struct AccountRow: View {
 }
 
 struct NewAccountView: View {
-    let service: BankingService
+    let service: any BankingServiceProtocol
     let onCreate: (Account) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var owner = ""
