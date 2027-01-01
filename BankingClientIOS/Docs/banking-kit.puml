@@ -118,6 +118,10 @@ package "BankingKit" as Kit {
 !ifndef BANKING_API_SHOWN
 package "BankingAPI" as API {
   interface BankingServiceProtocol <<protocol>>
+  interface BankingQueries <<protocol>>
+  interface BankingCommands <<protocol>>
+  BankingQueries <|-- BankingServiceProtocol
+  BankingCommands <|-- BankingServiceProtocol
 }
 !endif
 
@@ -138,8 +142,10 @@ BankingStorage --> StoredMetadata
 StoredAccount "1" .. "0..*" StoredTransaction : accountID
 StoredTransaction "1" .. "0..1" StoredMetadata : transactionID
 
-' All four models call BankingServiceProtocol. One arrow for the package keeps the diagram readable.
-Kit --> BankingServiceProtocol : called by\nevery model
+AccountsModel --> BankingQueries
+AccountModel --> BankingQueries
+PaymentModel --> BankingCommands
+MetadataModel --> BankingServiceProtocol
 
 note bottom of PaymentState
   unconfirmed: no answer arrived, so it is not known
