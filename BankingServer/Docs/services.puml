@@ -1,0 +1,102 @@
+@startuml services
+' The services behind the web pages and the API. Update this when they change.
+' Render with: plantuml -tsvg Docs/services.puml
+title Banking server: services
+
+' Private members are left out. The database models are in models.puml.
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 60
+hide empty members
+
+package "Login" as Login {
+  struct AuthService {
+    fluent : Fluent
+    accessTokens : AccessTokens
+    passwordCost : UInt8
+    sessionLifetime : TimeInterval
+    register(email, password) : NewSession
+    login(email, password) : NewSession
+    refresh(token) : NewSession
+    logout(token)
+    logout(sessionID)
+    accessToken(for: NewSession) : AccessToken
+    authenticate(accessToken) : (user: CurrentUser, sessionID: UUID)?
+    user(forToken: token) : CurrentUser?
+    claimUnownedAccounts(email) : Int
+  }
+  struct "AccessTokens\n<size:11>signs and checks JWTs" as AccessTokens {
+    issue(userID, sessionID) : AccessToken
+    verify(token) : AccessTokenPayload?
+  }
+  struct AccessToken {
+    token : String
+    expiresAt : Date
+  }
+  struct AccessTokenPayload {
+    sub : SubjectClaim
+    sid : UUID
+    iss : IssuerClaim
+    aud : AudienceClaim
+    iat : IssuedAtClaim
+    exp : ExpirationClaim
+  }
+  struct CurrentUser {
+    id : UUID
+    email : String
+  }
+  struct NewSession {
+    id : UUID
+    userID : UUID
+    token : String
+    expiresAt : Date
+  }
+}
+
+package "Payments" as Payments {
+  struct "Ledger\n<size:11>the only place that changes balances" as Ledger {
+    fluent : Fluent
+    changes : AccountChanges
+    {static} maxBalanceMinor : Int64
+    deposit(amount, to: accountID, key: PaymentKey) : Payment
+    transfer(amount, from: senderID, to: recipientID, key: PaymentKey) : Payment
+    history(of: accountID, limit, before) : [AccountTransaction]
+  }
+  struct "Ledger.Payment" as Payment {
+    transaction : AccountTransaction
+    isRepeat : Bool
+  }
+  struct "PaymentKey\n<size:11>so that a repeated payment moves no money" as PaymentKey {
+    userID : UUID
+    value : String
+    reserve(for: request, on: db) : AccountTransaction?
+    complete(with: AccountTransaction, on: db)
+  }
+}
+
+package "Live updates" as Live {
+  struct "AccountEvents <<AsyncSequence>>\n<size:11>one event stream" as AccountEvents {
+    accountID : UUID
+    fluent : Fluent
+    after : Int?
+    isAuthorized() : Bool
+  }
+  class "AccountChanges\n<size:11>wakes open streams" as AccountChanges {
+    subscribe(to: accountID) : AsyncStream<Void>
+    notify(accountIDs...)
+    subscriberCount : Int
+    run()
+  }
+}
+
+AuthService --> AccessTokens
+AuthService ..> NewSession : starts
+AuthService ..> CurrentUser : finds
+AccessTokens ..> AccessToken : issues
+AccessTokens ..> AccessTokenPayload : signs, checks
+
+Ledger +-- Payment
+Ledger ..> PaymentKey : reserves first
+Ledger --> AccountChanges : notifies
+AccountEvents --> AccountChanges : subscribes to
+@enduml

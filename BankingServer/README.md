@@ -132,8 +132,9 @@ Migrations run at startup. To change the schema, add a new migration to the end 
 `Docs/models.puml` is a [PlantUML](https://plantuml.com) diagram of the models. Update it when a migration changes a table.
 `Docs/api.puml` shows every API operation and schema. Do not edit it; after changing `openapi.yaml`, run
 `Scripts/build-api-diagram.rb` to generate it again.
-`Docs/server.puml` shows the whole server and includes the models. To see them, run `plantuml -tsvg Docs/*.puml`
-(`brew install plantuml`).
+`Docs/server.puml` shows the whole server and includes the models.
+`Docs/requests.puml` shows the types that handle web pages and the API, and `Docs/services.puml` the services behind them.
+Update them when those types change. To see the diagrams, run `plantuml -tsvg Docs/*.puml` (`brew install plantuml`).
 
 ## HTML pages
 

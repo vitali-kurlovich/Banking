@@ -1,0 +1,109 @@
+@startuml requests
+' The types that handle requests: web pages and the API. Update this when they change.
+' Render with: plantuml -tsvg Docs/requests.puml
+title Banking server: handling requests
+
+' Private members are left out. The services are in services.puml, the operations in api.puml.
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 60
+hide empty members
+
+package "Web pages" as Web {
+  package "Middleware, in this order" as WebMiddleware {
+    struct SessionMiddleware {
+      auth : AuthService
+      cookie : SessionCookie
+    }
+    struct ErrorPageMiddleware {
+      templates : MustacheLibrary
+    }
+    struct SameOriginMiddleware
+    struct "RequireLoginMiddleware\n<size:11>not for the sign-in pages" as RequireLoginMiddleware
+  }
+  struct LoginController {
+    templates : MustacheLibrary
+    auth : AuthService
+    cookie : SessionCookie
+    addRoutes(to: group)
+  }
+  struct WebController {
+    templates : MustacheLibrary
+    auth : AuthService
+    cookie : SessionCookie
+    fluent : Fluent
+    ledger : Ledger
+    addRoutes(to: group)
+    accounts() : HTML
+    createAccount() : Response
+    account() : HTML
+    events() : Response
+    deposit() : Response
+    transfer() : Response
+    metadata() : HTML
+    saveMetadata() : Response
+  }
+  struct SessionCookie {
+    secure : Bool
+    make(token, maxAge) : Cookie
+    token(in: Request) : String?
+  }
+  struct HTML {
+    html : String
+    status : HTTPResponse.Status
+  }
+  enum Money {
+    {static} decimals(for: currency) : Int
+    {static} parse(text, currency) : Int64?
+    {static} format(amount, currency, showPlus) : String
+  }
+}
+
+struct "AppRequestContext\n<size:11>for every request" as AppRequestContext {
+  user : CurrentUser?
+  requireUser() : CurrentUser
+}
+
+package "API" as API {
+  package "Middleware, in this order " as APIMiddlewarePackage {
+    struct APIErrorMiddleware
+    struct APIAuthMiddleware {
+      auth : AuthService
+      {static} publicOperations : Set<String>
+    }
+  }
+  interface "APIProtocol\n<size:11>one method per operation in openapi.yaml" as APIProtocol <<generated>>
+  struct APIHandler {
+    fluent : Fluent
+    ledger : Ledger
+    auth : AuthService
+  }
+  struct APIAuth {
+    user : CurrentUser
+    sessionID : UUID
+    token : String
+    {static} require() : APIAuth
+  }
+  struct "DocsController\n<size:11>/docs and /openapi.yaml" as DocsController {
+    addRoutes(to: router)
+  }
+}
+
+SessionMiddleware --> ErrorPageMiddleware
+ErrorPageMiddleware --> SameOriginMiddleware
+SameOriginMiddleware --> RequireLoginMiddleware
+SameOriginMiddleware --> LoginController
+RequireLoginMiddleware --> WebController
+SessionMiddleware ..> AppRequestContext : sets the user
+
+LoginController --> SessionCookie
+WebController --> SessionCookie
+WebController ..> HTML : returns
+WebController ..> Money
+
+APIErrorMiddleware --> APIAuthMiddleware
+APIAuthMiddleware --> APIHandler
+APIAuthMiddleware ..> APIAuth : sets
+APIHandler ..> APIAuth : requires
+APIProtocol <|.. APIHandler
+@enduml
