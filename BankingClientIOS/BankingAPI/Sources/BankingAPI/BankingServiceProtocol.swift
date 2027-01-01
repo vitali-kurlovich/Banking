@@ -41,9 +41,9 @@ public protocol BankingServiceProtocol: Sendable {
     /// Apps should pay through `PaymentModel` in BankingKit, which manages the keys.
     func send(_ payment: Payment, key: String) async throws -> Transaction
 
-    /// Transactions after `lastID`, balances and metadata, as they happen. Metadata saved before connecting is not sent.
-    /// Ends when the token expires; call again to continue.
-    func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error>
+    /// The current balance, then transactions, balances and metadata as they happen. What happened before connecting is
+    /// not sent, so load it after the first event to miss nothing. Ends when the token expires; call again to continue.
+    func events(of id: UUID) async throws -> AsyncThrowingStream<AccountEvent, any Error>
 }
 
 extension BankingServiceProtocol {

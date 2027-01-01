@@ -35,7 +35,7 @@ package "Service" as ServicePackage {
     + metadata(of: Transaction) : TransactionMetadata
     + setMetadata(of: Transaction, category, note) : TransactionMetadata
     + send(Payment, key) : Transaction
-    + events(of: id, after: lastID) : AsyncThrowingStream<AccountEvent>
+    + events(of: id) : AsyncThrowingStream<AccountEvent>
   }
   struct BankingService {
     + init(serverURL: URL, store: TokenStore)
