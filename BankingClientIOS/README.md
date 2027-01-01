@@ -20,12 +20,16 @@ OpenAPIGenerator plugin: choose **Trust & Enable**. On the command line, pass `-
   screens, and amounts of money.
 
 Both are Swift packages that are tested without a simulator. `BankingAPI` does not know about `BankingKit`.
+The models and screens take `any BankingServiceProtocol`; only `BankingApp` creates the real `BankingService`.
 
 Accounts and history are also saved on the device with SwiftData (`BankingStorage`), so they appear at once and can be
 read offline. The server's answers replace this copy, and it is erased when the session ends.
 
 The API client is generated on every build from the server's `openapi.yaml`, which `BankingAPI` links to. A change there
 that the app does not handle is a compile error.
+
+`Docs/banking-api.puml` and `Docs/banking-kit.puml` are [PlantUML](https://plantuml.com) diagrams of the two packages.
+Update them when a package's types change. To see them, run `plantuml -tsvg Docs/*.puml` (`brew install plantuml`).
 
 ## Tests
 

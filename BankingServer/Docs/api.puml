@@ -175,8 +175,7 @@ map "CreateAccount" as CreateAccount {
 map "Account" as Account {
   id => UUID
   owner => string
-  currency => string
-  balanceMinor => int64
+  balance => Balance
   createdAt => date-time
 }
 
@@ -252,6 +251,7 @@ streamAccountEvents::200 ..> Balance
 streamAccountEvents::200 ..> TransactionMetadata
 createTransfer::body --> CreateTransfer
 createTransfer::201 --> Transaction
+Account::balance --> Balance
 Transaction::kind --> TransactionKind
 
 @enduml

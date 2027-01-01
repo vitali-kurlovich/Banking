@@ -14,14 +14,14 @@ public final class AccountModel {
     public private(set) var isLive = false
     public private(set) var problem: String?
 
-    private let service: BankingService
+    private let service: any BankingServiceProtocol
     private let storage: BankingStorage
     private let pageSize: Int
     private var isLoadingMore = false
     /// When the newest metadata received from the server was saved.
     private var lastMetadataUpdate: Date?
 
-    public init(account: Account, service: BankingService, storage: BankingStorage, pageSize: Int = 50) {
+    public init(account: Account, service: any BankingServiceProtocol, storage: BankingStorage, pageSize: Int = 50) {
         self.account = account
         self.service = service
         self.storage = storage
@@ -121,7 +121,7 @@ public final class AccountModel {
             transactions.insert(transaction, at: 0)
             storage.save([transaction])
         case .balance(let balance):
-            account.balanceMinor = balance.balanceMinor
+            account.balance = balance
             storage.setBalance(balance.balanceMinor, of: account.id)
         case .metadata(let metadata):
             apply(metadata)

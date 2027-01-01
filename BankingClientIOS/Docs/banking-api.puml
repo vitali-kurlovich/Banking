@@ -1,0 +1,161 @@
+@startuml banking-api
+' The BankingAPI package. Update this when its types change.
+' Render with: plantuml -tsvg Docs/banking-api.puml
+title BankingAPI: talks to the server
+
+' Allows the openapi.yaml file next to classes.
+allowmixing
+
+skinparam linetype ortho
+
+' + is public, ~ is internal to the package. Private members are left out.
+skinparam classAttributeIconSize 0
+skinparam nodesep 50
+skinparam ranksep 60
+hide empty members
+
+package "Service" as ServicePackage {
+  interface BankingServiceProtocol <<protocol>> {
+    .. Login ..
+    + isSignedIn : Bool
+    + sessionExpirations : AsyncStream<Void>
+    + register(email, password)
+    + signIn(email, password)
+    + signOut()
+    .. Accounts ..
+    + accounts() : [Account]
+    + account(id) : Account
+    + createAccount(owner, currency) : Account
+    .. Transactions ..
+    + transactions(of: id, before, limit) : [Transaction]
+    + metadata(ofAccount: id, since: Date?) : [TransactionMetadata]
+    + metadata(of: Transaction) : TransactionMetadata
+    + setMetadata(of: Transaction, category, note) : TransactionMetadata
+    + send(Payment, key) : Transaction
+    + events(of: id, after: lastID) : AsyncThrowingStream<AccountEvent>
+  }
+  struct BankingService {
+    + init(serverURL: URL, store: TokenStore)
+  }
+}
+
+package "Session" as SessionPackage {
+  class SessionManager <<actor>> {
+    ~ expirations : AsyncStream<Void>
+    ~ isSignedIn : Bool
+    ~ start(Tokens)
+    ~ end() : Tokens?
+    ~ accessToken() : String
+    ~ replacement(for: rejected) : String
+  }
+  struct "Tokens\n<size:11>Session in openapi.yaml" as Tokens <<generated>> {
+    + token : String
+    + expiresAt : Date
+    + refreshToken : String
+    + refreshExpiresAt : Date
+  }
+  interface TokenStore <<protocol>> {
+    + load() : Data?
+    + save(Data?)
+  }
+  struct KeychainTokenStore {
+    + init(serverURL: URL)
+  }
+}
+
+package "Requests" as Requests {
+  struct ErrorMiddleware
+  struct AuthMiddleware
+  struct TokenMiddleware
+  struct Client <<generated>>
+  interface ClientTransport <<OpenAPIRuntime>>
+}
+
+package "API types" as Types {
+  struct Account <<generated>> {
+    + id : UUID
+    + owner : String
+    + balance : Balance
+    + createdAt : Date
+  }
+  struct Transaction <<generated>> {
+    + id : Int
+    + accountId : UUID
+    + kind : TransactionKind
+    + amountMinor : Int64
+    + balanceAfterMinor : Int64
+    + transferId : UUID?
+    + counterpartyId : UUID?
+    + createdAt : Date
+    + category : String?
+    + note : String?
+  }
+  enum TransactionKind <<generated>> {
+    deposit
+    transferOut = "transfer_out"
+    transferIn = "transfer_in"
+  }
+  struct TransactionMetadata <<generated>> {
+    + transactionId : Int
+    + accountId : UUID
+    + category : String
+    + note : String
+    + updateDate : Date?
+  }
+  struct Balance <<generated>> {
+    + balanceMinor : Int64
+    + currency : String
+  }
+  enum AccountEvent {
+    transaction(Transaction)
+    balance(Balance)
+    metadata(TransactionMetadata)
+  }
+  enum Payment {
+    deposit(amountMinor, to)
+    transfer(amountMinor, from, to)
+  }
+}
+
+package "Errors" as Errors {
+  struct APIError {
+    + status : Int
+    + message : String
+  }
+  struct SignedOutError
+}
+
+file "openapi.yaml\n(the server's)" as Spec
+
+BankingServiceProtocol <|.. BankingService
+BankingService *-- SessionManager
+BankingService *-- Client
+SessionManager o-- TokenStore
+SessionManager o-- Tokens
+TokenStore <|.. KeychainTokenStore
+
+Client --> ErrorMiddleware
+Client --> AuthMiddleware
+Client --> TokenMiddleware : only to sign out
+Client --> ClientTransport
+AuthMiddleware --> SessionManager : gets and replaces tokens
+
+ErrorMiddleware ..> APIError : throws
+SessionManager ..> SignedOutError : throws
+
+BankingServiceProtocol ..> AccountEvent : streams
+BankingServiceProtocol ..> Payment : sends
+AccountEvent --> Transaction
+AccountEvent --> Balance
+Transaction --> TransactionKind
+AccountEvent --> TransactionMetadata
+BankingServiceProtocol ..> Account
+Account --> Balance
+
+Spec ..> Client : generates on every build
+
+note right of SessionManager
+  A refresh token works once, so all
+  refreshes go through here, one at a time.
+end note
+@enduml

@@ -3,13 +3,13 @@ import BankingKit
 import SwiftUI
 
 struct AccountsView: View {
-    private let service: BankingService
+    private let service: any BankingServiceProtocol
     private let storage: BankingStorage
     @Environment(AppSession.self) private var session
     @State private var model: AccountsModel
     @State private var isCreating = false
 
-    init(service: BankingService, storage: BankingStorage) {
+    init(service: any BankingServiceProtocol, storage: BankingStorage) {
         self.service = service
         self.storage = storage
         _model = State(initialValue: AccountsModel(service: service, storage: storage))
@@ -61,16 +61,16 @@ private struct AccountRow: View {
 
     var body: some View {
         LabeledContent {
-            Text(Money.format(account.balanceMinor, currency: account.currency)).monospacedDigit()
+            Text(Money.format(account.balance.balanceMinor, currency: account.balance.currency)).monospacedDigit()
         } label: {
             Text(account.owner)
-            Text(account.currency)
+            Text(account.balance.currency)
         }
     }
 }
 
 struct NewAccountView: View {
-    let service: BankingService
+    let service: any BankingServiceProtocol
     let onCreate: (Account) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var owner = ""

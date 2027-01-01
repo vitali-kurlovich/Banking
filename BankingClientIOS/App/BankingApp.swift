@@ -22,13 +22,13 @@ final class AppSession {
         case signedIn(BankingStorage)
     }
 
-    let service: BankingService
+    let service: any BankingServiceProtocol
     private let container: ModelContainer
     private(set) var state = State.starting
     /// Why the user has to sign in again.
     private(set) var notice: String?
 
-    init(service: BankingService, container: ModelContainer) {
+    init(service: any BankingServiceProtocol, container: ModelContainer) {
         self.service = service
         self.container = container
     }

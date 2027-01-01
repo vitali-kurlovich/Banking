@@ -2,8 +2,8 @@ import Foundation
 import OpenAPIRuntime
 import OpenAPIURLSession
 
-/// Everything the app can ask the server to do.
-public struct BankingService: Sendable {
+/// Talks to the server over HTTP. What each call does is described in the protocol.
+public struct BankingService: BankingServiceProtocol {
     private let serverURL: URL
     private let transport: any ClientTransport
     private let session: SessionManager
@@ -40,7 +40,6 @@ public struct BankingService: Sendable {
         get async { await session.isSignedIn }
     }
 
-    /// Receives a value when the server ends the session, but not after `signOut()`. For one reader.
     public var sessionExpirations: AsyncStream<Void> { session.expirations }
 
     public func register(email: String, password: String) async throws {
@@ -57,7 +56,6 @@ public struct BankingService: Sendable {
         try await session.start(tokens)
     }
 
-    /// Signs out on this device at once, then cancels the tokens on the server if it can be reached.
     public func signOut() async {
         guard let tokens = await session.end() else { return }
         do {
@@ -95,22 +93,19 @@ public struct BankingService: Sendable {
 
     // MARK: - Transactions
 
-    /// One page of history, newest first.
-    public func transactions(of id: UUID, before: Int? = nil, limit: Int = 50) async throws -> [Transaction] {
+    public func transactions(of id: UUID, before: Int?, limit: Int) async throws -> [Transaction] {
         try await unwrappingErrors {
             try await client.listTransactions(path: .init(id: id), query: .init(limit: limit, before: before)).ok.body
                 .json
         }
     }
 
-    /// Categories and notes saved at `date` or later, or all of them if it is nil. Oldest change first.
     public func metadata(ofAccount id: UUID, since date: Date?) async throws -> [TransactionMetadata] {
         try await unwrappingErrors {
             try await client.listTransactionMetadata(path: .init(id: id), query: .init(lastUpdate: date)).ok.body.json
         }
     }
 
-    /// The category and note are empty if they have never been set.
     public func metadata(of transaction: Transaction) async throws -> TransactionMetadata {
         try await unwrappingErrors {
             try await client.getTransactionMetadata(
@@ -119,7 +114,6 @@ public struct BankingService: Sendable {
         }
     }
 
-    /// Replaces both values. Returns them as saved, without surrounding spaces.
     public func setMetadata(
         of transaction: Transaction, category: String, note: String
     ) async throws -> TransactionMetadata {
@@ -131,8 +125,6 @@ public struct BankingService: Sendable {
         }
     }
 
-    /// Repeating a payment with the same key never moves money twice, so a retry must use the key of the first attempt.
-    /// Apps should pay through `PaymentModel` in BankingKit, which manages the keys.
     public func send(_ payment: Payment, key: String) async throws -> Transaction {
         try await unwrappingErrors {
             switch payment {
@@ -150,8 +142,6 @@ public struct BankingService: Sendable {
         }
     }
 
-    /// Transactions after `lastID`, balances and metadata, as they happen. Metadata saved before connecting is not sent.
-    /// Ends when the token expires; call again to continue.
     public func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error> {
         let body = try await unwrappingErrors {
             try await client.streamAccountEvents(path: .init(id: id), headers: .init(lastEventID: lastID)).ok.body
