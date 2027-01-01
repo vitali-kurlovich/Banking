@@ -15,23 +15,29 @@ OpenAPIGenerator plugin: choose **Trust & Enable**. On the command line, pass `-
 ## Layout
 
 - `App`: the screens.
-- `BankingKit`: everything else, as a Swift package that is tested without a simulator.
+- `BankingAPI`: talks to the server: requests, live events, the session and its tokens. Saves nothing about accounts.
+- `BankingKit`: uses `BankingAPI` and adds what the screens need: the SwiftData copy on the device, the models behind the
+  screens, and amounts of money.
+
+Both are Swift packages that are tested without a simulator. `BankingAPI` does not know about `BankingKit`.
 
 Accounts and history are also saved on the device with SwiftData (`BankingStorage`), so they appear at once and can be
 read offline. The server's answers replace this copy, and it is erased when the session ends.
 
-The API client is generated on every build from the server's `openapi.yaml`, which `BankingKit` links to. A change there
+The API client is generated on every build from the server's `openapi.yaml`, which `BankingAPI` links to. A change there
 that the app does not handle is a compile error.
 
 ## Tests
 
 ```sh
-cd BankingKit
-swift test
-BANKING_TEST_SERVER=http://127.0.0.1:8080 swift test   # also tests against a running server
+(cd BankingAPI && swift test)
+(cd BankingKit && swift test)
+
+# Also tests against a running server
+(cd BankingKit && BANKING_TEST_SERVER=http://127.0.0.1:8080 swift test)
 ```
 
-The second command creates users and accounts, so start that server with `--database` and a throwaway file.
+The last command creates users and accounts, so start that server with `--database` and a throwaway file.
 
 ## Server address
 
@@ -41,8 +47,8 @@ during development, start the server with `--hostname 0.0.0.0` and set the Debug
 
 ## Rules to keep
 
-- Make payments only through `PaymentModel`. It keeps the `Idempotency-Key` when no answer arrives, so trying again cannot
-  pay twice.
+- Make payments only through `PaymentModel`, not `BankingService.send`. It keeps the `Idempotency-Key` when no answer
+  arrives, so trying again cannot pay twice.
 - Refresh tokens only through `SessionManager`. Each refresh token works once, so two refreshes at the same time would
   sign the user out.
 - Keep nothing about accounts on disk except through `BankingStorage`, so that signing out erases it. Payments always need

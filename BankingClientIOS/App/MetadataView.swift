@@ -1,3 +1,4 @@
+import BankingAPI
 import BankingKit
 import SwiftUI
 
@@ -9,7 +10,7 @@ struct MetadataView: View {
     @Environment(\.dismiss) private var dismiss
 
     init(
-        transaction: BankingKit.Transaction, currency: String, service: BankingService,
+        transaction: BankingAPI.Transaction, currency: String, service: BankingService,
         onSave: @escaping (TransactionMetadata) -> Void
     ) {
         self.currency = currency

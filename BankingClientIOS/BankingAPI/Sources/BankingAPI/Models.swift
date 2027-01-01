@@ -9,6 +9,11 @@ typealias Tokens = Components.Schemas.Session
 extension Account: Identifiable {}
 extension Transaction: Identifiable {}
 
+public enum Payment: Sendable, Equatable {
+    case deposit(amountMinor: Int64, to: UUID)
+    case transfer(amountMinor: Int64, from: UUID, to: UUID)
+}
+
 public enum AccountEvent: Sendable, Equatable {
     case transaction(Transaction)
     case balance(Balance)
@@ -20,6 +25,11 @@ public enum AccountEvent: Sendable, Equatable {
 public struct APIError: LocalizedError, Equatable {
     public let status: Int
     public let message: String
+
+    public init(status: Int, message: String) {
+        self.status = status
+        self.message = message
+    }
 
     public var errorDescription: String? { message }
 }

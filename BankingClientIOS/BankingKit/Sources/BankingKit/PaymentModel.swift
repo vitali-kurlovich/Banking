@@ -1,10 +1,6 @@
+import BankingAPI
 import Foundation
 import Observation
-
-public enum Payment: Sendable, Equatable {
-    case deposit(amountMinor: Int64, to: UUID)
-    case transfer(amountMinor: Int64, from: UUID, to: UUID)
-}
 
 /// Sends one payment and makes sure that trying again cannot pay twice.
 ///

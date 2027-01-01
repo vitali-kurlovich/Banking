@@ -1,4 +1,4 @@
-import BankingKit
+import BankingAPI
 import SwiftUI
 
 struct LoginView: View {

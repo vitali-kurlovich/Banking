@@ -12,14 +12,14 @@ public struct BankingService: Sendable {
     private let client: Client
 
     public init(serverURL: URL, store: any TokenStore) {
-        // Ephemeral, so that only `BankingStorage`, which is erased on sign-out, keeps balances and history on disk.
+        // Ephemeral, so that no balances or history are left in a cache on disk.
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         let transport = URLSessionTransport(configuration: .init(session: URLSession(configuration: configuration)))
         self.init(serverURL: serverURL, store: store, transport: transport)
     }
 
-    init(serverURL: URL, store: any TokenStore, transport: any ClientTransport) {
+    package init(serverURL: URL, store: any TokenStore, transport: any ClientTransport) {
         self.serverURL = serverURL
         self.transport = transport
         let publicClient = Client(serverURL: serverURL, transport: transport, middlewares: [ErrorMiddleware()])
@@ -104,7 +104,7 @@ public struct BankingService: Sendable {
     }
 
     /// Categories and notes saved at `date` or later, or all of them if it is nil. Oldest change first.
-    func metadata(ofAccount id: UUID, since date: Date?) async throws -> [TransactionMetadata] {
+    public func metadata(ofAccount id: UUID, since date: Date?) async throws -> [TransactionMetadata] {
         try await unwrappingErrors {
             try await client.listTransactionMetadata(path: .init(id: id), query: .init(lastUpdate: date)).ok.body.json
         }
@@ -131,8 +131,9 @@ public struct BankingService: Sendable {
         }
     }
 
-    /// Repeating a payment with the same key never moves money twice. `PaymentModel` manages the keys.
-    func send(_ payment: Payment, key: String) async throws -> Transaction {
+    /// Repeating a payment with the same key never moves money twice, so a retry must use the key of the first attempt.
+    /// Apps should pay through `PaymentModel` in BankingKit, which manages the keys.
+    public func send(_ payment: Payment, key: String) async throws -> Transaction {
         try await unwrappingErrors {
             switch payment {
             case .deposit(let amount, let account):
@@ -151,7 +152,7 @@ public struct BankingService: Sendable {
 
     /// Transactions after `lastID`, balances and metadata, as they happen. Metadata saved before connecting is not sent.
     /// Ends when the token expires; call again to continue.
-    func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error> {
+    public func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error> {
         let body = try await unwrappingErrors {
             try await client.streamAccountEvents(path: .init(id: id), headers: .init(lastEventID: lastID)).ok.body
                 .textEventStream
