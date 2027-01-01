@@ -118,10 +118,10 @@ package "BankingKit" as Kit {
 !ifndef BANKING_API_SHOWN
 package "BankingAPI" as API {
   interface BankingServiceProtocol <<protocol>>
-  interface BankingQueries <<protocol>>
-  interface BankingCommands <<protocol>>
-  BankingQueries <|-- BankingServiceProtocol
-  BankingCommands <|-- BankingServiceProtocol
+  interface BankingServiceQueries <<protocol>>
+  interface BankingServiceCommands <<protocol>>
+  BankingServiceQueries <|-- BankingServiceProtocol
+  BankingServiceCommands <|-- BankingServiceProtocol
 }
 !endif
 
@@ -142,9 +142,9 @@ BankingStorage --> StoredMetadata
 StoredAccount "1" .. "0..*" StoredTransaction : accountID
 StoredTransaction "1" .. "0..1" StoredMetadata : transactionID
 
-AccountsModel --> BankingQueries
-AccountModel --> BankingQueries
-PaymentModel --> BankingCommands
+AccountsModel --> BankingServiceQueries
+AccountModel --> BankingServiceQueries
+PaymentModel --> BankingServiceCommands
 MetadataModel --> BankingServiceProtocol
 
 note bottom of PaymentState

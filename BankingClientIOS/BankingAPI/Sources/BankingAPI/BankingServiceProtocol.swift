@@ -1,11 +1,11 @@
 import Foundation
 
 /// Everything the app can ask the server to do. `BankingService` is the real one.
-/// Take only `BankingQueries` or `BankingCommands` where one of them is enough.
-public protocol BankingServiceProtocol: BankingQueries, BankingCommands {}
+/// Take only `BankingServiceQueries` or `BankingServiceCommands` where one of them is enough.
+public protocol BankingServiceProtocol: BankingServiceQueries, BankingServiceCommands {}
 
 /// What only reads, and changes nothing for the user.
-public protocol BankingQueries: Sendable {
+public protocol BankingServiceQueries: Sendable {
     // MARK: - Login
 
     var isSignedIn: Bool { get async }
@@ -35,7 +35,7 @@ public protocol BankingQueries: Sendable {
     func events(of id: UUID, after lastID: Int?) async throws -> AsyncThrowingStream<AccountEvent, any Error>
 }
 
-extension BankingQueries {
+extension BankingServiceQueries {
     /// The newest page of history.
     public func transactions(of id: UUID, limit: Int = 50) async throws -> [Transaction] {
         try await transactions(of: id, before: nil, limit: limit)
@@ -43,7 +43,7 @@ extension BankingQueries {
 }
 
 /// What changes something: the session, accounts, money or metadata. Those that create or save return the result.
-public protocol BankingCommands: Sendable {
+public protocol BankingServiceCommands: Sendable {
     // MARK: - Login
 
     func register(email: String, password: String) async throws
