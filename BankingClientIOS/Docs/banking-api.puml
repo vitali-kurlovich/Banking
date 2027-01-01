@@ -19,7 +19,7 @@ hide empty members
 
 package "Service" as ServicePackage {
   interface BankingServiceProtocol <<protocol>>
-  interface BankingQueries <<protocol>> {
+  interface BankingServiceQueries <<protocol>> {
     .. Login ..
     + isSignedIn : Bool
     + sessionExpirations : AsyncStream<Void>
@@ -32,7 +32,7 @@ package "Service" as ServicePackage {
     + metadata(of: Transaction) : TransactionMetadata
     + events(of: id, after: Int?) : AsyncThrowingStream<AccountEvent>
   }
-  interface BankingCommands <<protocol>> {
+  interface BankingServiceCommands <<protocol>> {
     .. Login ..
     + register(email, password)
     + signIn(email, password)
@@ -134,8 +134,8 @@ package "Errors" as Errors {
 
 file "openapi.yaml\n(the server's)" as Spec
 
-BankingQueries <|-- BankingServiceProtocol
-BankingCommands <|-- BankingServiceProtocol
+BankingServiceQueries <|-- BankingServiceProtocol
+BankingServiceCommands <|-- BankingServiceProtocol
 BankingServiceProtocol <|.. BankingService
 BankingService *-- SessionManager
 BankingService *-- Client
@@ -152,15 +152,15 @@ AuthMiddleware --> SessionManager : gets and replaces tokens
 ErrorMiddleware ..> APIError : throws
 SessionManager ..> SignedOutError : throws
 
-BankingQueries ..> AccountEvent : streams
-BankingCommands ..> Payment : sends
+BankingServiceQueries ..> AccountEvent : streams
+BankingServiceCommands ..> Payment : sends
 AccountEvent --> Transaction
 AccountEvent --> Amount
 Transaction --> TransactionKind
 Transaction --> Amount
 AccountEvent --> TransactionMetadata
-BankingQueries ..> Account
-BankingCommands ..> Account
+BankingServiceQueries ..> Account
+BankingServiceCommands ..> Account
 Account --> Amount
 
 Spec ..> Client : generates on every build

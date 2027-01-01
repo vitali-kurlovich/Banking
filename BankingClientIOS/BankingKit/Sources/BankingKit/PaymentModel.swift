@@ -19,10 +19,10 @@ public final class PaymentModel {
 
     public private(set) var state = State.editing(problem: nil)
 
-    private let service: any BankingCommands
+    private let service: any BankingServiceCommands
     private var pending: (payment: Payment, key: String)?
 
-    public init(service: any BankingCommands) {
+    public init(service: any BankingServiceCommands) {
         self.service = service
     }
 

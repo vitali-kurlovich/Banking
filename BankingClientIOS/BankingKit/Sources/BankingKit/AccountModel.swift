@@ -16,14 +16,14 @@ public final class AccountModel {
     public private(set) var isLive = false
     public private(set) var problem: String?
 
-    private let service: any BankingQueries
+    private let service: any BankingServiceQueries
     private let storage: BankingStorage
     private let pageSize: Int
     private var isLoadingMore = false
     /// When the newest metadata received from the server was saved.
     private var lastMetadataUpdate: Date?
 
-    public init(account: Account, service: any BankingQueries, storage: BankingStorage, pageSize: Int = 50) {
+    public init(account: Account, service: any BankingServiceQueries, storage: BankingStorage, pageSize: Int = 50) {
         self.account = account
         self.service = service
         self.storage = storage

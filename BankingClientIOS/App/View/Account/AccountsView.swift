@@ -70,7 +70,7 @@ private struct AccountRow: View {
 }
 
 struct NewAccountView: View {
-    let service: any BankingCommands
+    let service: any BankingServiceCommands
     let onCreate: (Account) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var owner = ""

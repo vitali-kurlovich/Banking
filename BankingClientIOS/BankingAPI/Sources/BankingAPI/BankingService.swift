@@ -2,7 +2,8 @@ import Foundation
 import OpenAPIRuntime
 import OpenAPIURLSession
 
-/// Talks to the server over HTTP. What each call does is described in `BankingQueries` and `BankingCommands`.
+/// Talks to the server over HTTP. What each call does is described in `BankingServiceQueries` and
+/// `BankingServiceCommands`.
 public struct BankingService: BankingServiceProtocol {
     private let serverURL: URL
     private let transport: any ClientTransport
