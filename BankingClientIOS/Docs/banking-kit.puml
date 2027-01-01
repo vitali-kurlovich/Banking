@@ -1,0 +1,136 @@
+@startuml banking-kit
+' The BankingKit package. Update this when its types change.
+' Render with: plantuml -tsvg Docs/banking-kit.puml
+title BankingKit: storage and the models behind the screens
+
+' + is public, ~ is internal to the package. Private members are left out.
+skinparam classAttributeIconSize 0
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam linetype ortho
+
+hide empty members
+
+package "App (screens)" as App {
+  class AppSession
+  struct AccountsView
+  struct AccountView
+  struct MetadataView
+  struct PaymentView
+}
+
+package "BankingKit" as Kit {
+  class AccountsModel <<@Observable>> {
+    + accounts : [Account]?
+    + problem : String?
+    + load()
+    + add(Account)
+  }
+  class AccountModel <<@Observable>> {
+    + account : Account
+    + transactions : [Transaction]
+    + hasLoaded : Bool
+    + hasMore : Bool
+    + isLive : Bool
+    + problem : String?
+    + follow(retryDelay)
+    + loadMore()
+    + apply(TransactionMetadata)
+    ~ apply(AccountEvent)
+  }
+  class MetadataModel <<@Observable>> {
+    + transaction : Transaction
+    + state : State
+    + category : String
+    + note : String
+    + hasChanges : Bool
+    + lengthProblem : String?
+    + canSave : Bool
+    + load()
+    + save()
+  }
+  enum "MetadataModel.State" as MetadataState {
+    {field} loading
+    {field} failed(problem)
+    {field} editing(problem?)
+    {field} saving
+    {field} saved(TransactionMetadata)
+  }
+  class PaymentModel <<@Observable>> {
+    + state : State
+    + send(Payment)
+    + retry()
+  }
+  enum "PaymentModel.State" as PaymentState {
+    {field} editing(problem?)
+    {field} sending
+    {field} unconfirmed
+    {field} done(Transaction)
+  }
+  enum "Money\n<size:11>used by the screens to read and show amounts" as Money {
+    + {static} parse(text, currency, locale) : Int64?
+    + {static} format(amount, currency, showPlus, locale) : String
+  }
+
+  package "SwiftData" as Storage {
+    class "BankingStorage\n<size:11>a copy of what the server sent, and the only\n<size:11>accounts and history on disk" as BankingStorage {
+      + init(container: ModelContainer)
+      + {static} container(serverURL: URL) : ModelContainer
+      + erase()
+      ~ accounts() : [Account]
+      ~ transactions(of: id) : [Transaction]
+      ~ replaceAccounts(with: [Account])
+      ~ setBalance(balanceMinor, of: id)
+      ~ replaceTransactions(of: id, with: [Transaction])
+      ~ save([Transaction])
+    }
+    class StoredAccount <<@Model>> {
+      ~ id : UUID {unique}
+      ~ owner : String
+      ~ currency : String
+      ~ balanceMinor : Int64
+      ~ createdAt : Date
+      ~ position : Int
+    }
+    class StoredTransaction <<@Model>> {
+      ~ id : Int {unique}
+      ~ accountID : UUID
+      ~ kind : String
+      ~ amountMinor : Int64
+      ~ balanceAfterMinor : Int64
+      ~ transferID : UUID?
+      ~ counterpartyID : UUID?
+      ~ createdAt : Date
+      ~ category : String?
+      ~ note : String?
+    }
+  }
+}
+
+package "BankingAPI" as API {
+  struct BankingService
+}
+
+AppSession --> BankingStorage : erases when the\nsession ends
+AccountsView *-- AccountsModel
+AccountView *-- AccountModel
+MetadataView *-- MetadataModel
+PaymentView *-- PaymentModel
+
+MetadataModel +-- MetadataState
+PaymentModel +-- PaymentState
+
+AccountsModel --> BankingStorage
+AccountModel --> BankingStorage
+BankingStorage --> StoredAccount
+BankingStorage --> StoredTransaction
+StoredAccount "1" .. "0..*" StoredTransaction : accountID
+
+' All four models call BankingService. One arrow for the package keeps the diagram readable.
+Kit --> API : every model calls\nBankingService
+
+note bottom of PaymentState
+  unconfirmed: no answer arrived, so it is not known
+  whether the money moved. Retrying uses the same key.
+end note
+@enduml
