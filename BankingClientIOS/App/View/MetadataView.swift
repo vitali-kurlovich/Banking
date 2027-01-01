@@ -19,7 +19,7 @@ struct MetadataView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { TransactionRow(transaction: model.transaction, showsMetadata: false) }
+                Section { TransactionRow(transaction: model.transaction, metadata: nil) }
                 switch model.state {
                 case .loading:
                     ProgressView().frame(maxWidth: .infinity)

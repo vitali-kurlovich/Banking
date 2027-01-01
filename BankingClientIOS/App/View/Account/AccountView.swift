@@ -49,7 +49,7 @@ struct AccountView: View {
                 }
                 ForEach(model.transactions) { transaction in
                     Button { sheet = .metadata(transaction) } label: {
-                        TransactionRow(transaction: transaction)
+                        TransactionRow(transaction: transaction, metadata: model.metadata[transaction.id])
                     }
                     .tint(.primary)
                     .accessibilityHint("Edits the category and note")
@@ -84,7 +84,8 @@ struct AccountView: View {
 
 struct TransactionRow: View {
     let transaction: BankingAPI.Transaction
-    var showsMetadata = true
+    /// Nil shows no category and note.
+    let metadata: TransactionMetadata?
 
     var body: some View {
         LabeledContent {
@@ -95,9 +96,9 @@ struct TransactionRow: View {
             Text(title)
             // One view, because each further view in a label is drawn fainter than the last.
             VStack(alignment: .leading) {
-                if showsMetadata {
-                    if let category = transaction.category { Text(category).bold() }
-                    if let note = transaction.note { Text(note).lineLimit(2) }
+                if let metadata {
+                    if !metadata.category.isEmpty { Text(metadata.category).bold() }
+                    if !metadata.note.isEmpty { Text(metadata.note).lineLimit(2) }
                 }
                 Text(transaction.createdAt, format: .dateTime.day().month().year().hour().minute())
             }

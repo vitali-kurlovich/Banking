@@ -104,13 +104,14 @@ struct ModelTests {
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
         defer { following.cancel() }
 
-        while model.transactions.map(\.category) != ["Two", "One"] { try await Task.sleep(for: .milliseconds(1)) }
+        while model.metadata.mapValues(\.category) != [1: "One", 2: "Two"] { try await Task.sleep(for: .milliseconds(1)) }
         // Saved here, so it says nothing about what other devices saved before it.
         model.apply(TransactionMetadata(
             transactionId: 1, accountId: accountID, category: "Mine", note: "", updateDate: .distantFuture))
         while queries.withLock({ $0.count }) < 4 { try await Task.sleep(for: .milliseconds(5)) }
 
-        #expect(model.transactions.map(\.category) == ["Event", nil])
+        #expect(model.metadata.mapValues(\.category) == [1: "", 2: "Event"])
+        #expect(storage.metadata(of: accountID) == model.metadata)
         #expect(storage.transactions(of: accountID) == model.transactions)
         let path = "/api/accounts/\(accountID)/metadata"
         #expect(queries.withLock { Array($0.prefix(4)) } == [
@@ -136,7 +137,7 @@ struct ModelTests {
 
         model.apply(.metadata(.init(transactionId: 7, accountId: accountID, category: "Food", note: "")))
         model.apply(TransactionMetadata(transactionId: 8, accountId: accountID, category: "Other", note: ""))
-        #expect(model.transactions.map(\.category) == ["Food"])
-        #expect(model.transactions.map(\.note) == [nil])
+        // Kept for when an older page with transaction 8 is loaded.
+        #expect(model.metadata.mapValues(\.category) == [7: "Food", 8: "Other"])
     }
 }

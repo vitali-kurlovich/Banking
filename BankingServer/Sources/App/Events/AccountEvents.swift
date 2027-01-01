@@ -10,7 +10,7 @@ import ServiceLifecycle
 /// current balance. Event ids are transaction ids, so a client can continue from the last one it received.
 ///
 /// Sends a `metadata` event when a category or note is saved. Only saves made after the first chunk are sent, because
-/// event ids say nothing about them. A client that reloads its transactions after the first chunk misses none.
+/// event ids say nothing about them. A client that loads the metadata after the first chunk misses none.
 struct AccountEvents: AsyncSequence, Sendable {
     typealias Element = ArraySlice<UInt8>
 
@@ -98,7 +98,8 @@ struct AccountEvents: AsyncSequence, Sendable {
             if !started || !transactions.isEmpty {
                 account = try await Account.find(events.accountID, on: db)
                 guard let account else { return nil }
-                for transaction in try await Components.Schemas.Transaction.list(transactions, in: account, on: db) {
+                for transaction in transactions {
+                    let transaction = try Components.Schemas.Transaction(transaction, in: account)
                     text += try Self.event("transaction", id: transaction.id, transaction)
                 }
             }

@@ -672,12 +672,6 @@ components:
         createdAt:
           type: string
           format: date-time
-        category:
-          type: string
-          description: Absent if empty. Change it with `setTransactionMetadata`.
-        note:
-          type: string
-          description: Absent if empty. Change it with `setTransactionMetadata`.
     SetTransactionMetadata:
       type: object
       required: [category, note]

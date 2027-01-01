@@ -29,6 +29,7 @@ package "BankingKit" as Kit {
   class AccountModel <<@Observable>> {
     + account : Account
     + transactions : [Transaction]
+    + metadata : [Int: TransactionMetadata]
     + hasLoaded : Bool
     + hasMore : Bool
     + isLive : Bool
@@ -82,7 +83,9 @@ package "BankingKit" as Kit {
       ~ replaceAccounts(with: [Account])
       ~ setBalance(balanceMinor, of: id)
       ~ replaceTransactions(of: id, with: [Transaction])
+      ~ metadata(of: id) : [Int: TransactionMetadata]
       ~ save([Transaction])
+      ~ save([TransactionMetadata], of: id)
     }
     class StoredAccount <<@Model>> {
       ~ id : UUID {unique}
@@ -101,8 +104,13 @@ package "BankingKit" as Kit {
       ~ transferID : UUID?
       ~ counterpartyID : UUID?
       ~ createdAt : Date
-      ~ category : String?
-      ~ note : String?
+    }
+    class StoredMetadata <<@Model>> {
+      ~ transactionID : Int {unique}
+      ~ accountID : UUID
+      ~ category : String
+      ~ note : String
+      ~ updateDate : Date?
     }
   }
 }
@@ -126,7 +134,9 @@ AccountsModel --> BankingStorage
 AccountModel --> BankingStorage
 BankingStorage --> StoredAccount
 BankingStorage --> StoredTransaction
+BankingStorage --> StoredMetadata
 StoredAccount "1" .. "0..*" StoredTransaction : accountID
+StoredTransaction "1" .. "0..1" StoredMetadata : transactionID
 
 ' All four models call BankingServiceProtocol. One arrow for the package keeps the diagram readable.
 Kit --> BankingServiceProtocol : called by\nevery model

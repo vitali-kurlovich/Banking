@@ -207,8 +207,6 @@ map "Transaction" as Transaction {
   transferId? => UUID
   counterpartyId? => UUID
   createdAt => date-time
-  category? => string
-  note? => string
 }
 
 map "SetTransactionMetadata" as SetTransactionMetadata {

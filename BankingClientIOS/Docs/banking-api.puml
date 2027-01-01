@@ -90,8 +90,6 @@ package "API types" as Types {
     + transferId : UUID?
     + counterpartyId : UUID?
     + createdAt : Date
-    + category : String?
-    + note : String?
   }
   enum TransactionKind <<generated>> {
     deposit
