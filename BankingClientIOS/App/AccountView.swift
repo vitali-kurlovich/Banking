@@ -1,10 +1,11 @@
+import BankingAPI
 import BankingKit
 import SwiftUI
 
 struct AccountView: View {
     private enum Sheet: Identifiable {
         case deposit, transfer
-        case metadata(BankingKit.Transaction)
+        case metadata(BankingAPI.Transaction)
 
         var id: String {
             switch self {
@@ -82,7 +83,7 @@ struct AccountView: View {
 }
 
 struct TransactionRow: View {
-    let transaction: BankingKit.Transaction
+    let transaction: BankingAPI.Transaction
     let currency: String
     var showsMetadata = true
 

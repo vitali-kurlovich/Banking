@@ -1,8 +1,8 @@
+import BankingAPI
+import BankingAPITestSupport
 import Foundation
 import HTTPTypes
 import Testing
-
-@testable import BankingKit
 
 struct SessionTests {
     @Test func parallelRequestsShareOneRefresh() async throws {
