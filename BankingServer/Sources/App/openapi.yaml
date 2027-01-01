@@ -375,7 +375,7 @@ paths:
         open. The current balance is sent first. After each change come:
 
         - `transaction`: the new transaction, as a `Transaction`
-        - `balance`: the new balance, as a `Balance`
+        - `balance`: the new balance, as an `Amount`
 
         When a category or note is saved, a `metadata` event has the new values, as a `TransactionMetadata`. Changes
         made while you were not connected are not sent. To miss none, get them with `listTransactionMetadata` after the
@@ -613,18 +613,18 @@ components:
         owner:
           type: string
         balance:
-          $ref: "#/components/schemas/Balance"
+          $ref: "#/components/schemas/Amount"
         createdAt:
           type: string
           format: date-time
-    Balance:
+    Amount:
       type: object
-      required: [balanceMinor, currency]
+      required: [amountMinor, currency]
       properties:
-        balanceMinor:
+        amountMinor:
           type: integer
           format: int64
-          description: Balance in the currency's smallest unit
+          description: Amount in the currency's smallest unit
         currency:
           type: string
     CreateDeposit:

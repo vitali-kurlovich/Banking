@@ -104,7 +104,7 @@ struct AccountEvents: AsyncSequence, Sendable {
                 guard let account = try await Account.find(events.accountID, on: db) else { return nil }
                 text += try Self.event(
                     "balance", id: newest,
-                    Components.Schemas.Balance(balanceMinor: account.balanceMinor, currency: account.currency))
+                    Components.Schemas.Amount(amountMinor: account.balanceMinor, currency: account.currency))
             } else if metadata.isEmpty {
                 text = ": keep-alive\n\n"
             }

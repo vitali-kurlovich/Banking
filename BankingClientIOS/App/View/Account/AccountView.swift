@@ -30,7 +30,7 @@ struct AccountView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(Money.format(model.account.balance.balanceMinor, currency: model.account.balance.currency))
+                    Text(Money.format(model.account.balance.amountMinor, currency: model.account.balance.currency))
                         .font(.largeTitle.bold().monospacedDigit())
                         .contentTransition(.numericText())
                         .accessibilityIdentifier("balance")

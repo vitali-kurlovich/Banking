@@ -43,7 +43,7 @@ import Testing
         }
 
         func balance(_ id: UUID) async throws -> Int64 {
-            try await get("/api/accounts/\(id)", as: Components.Schemas.Account.self).balance.balanceMinor
+            try await get("/api/accounts/\(id)", as: Components.Schemas.Account.self).balance.amountMinor
         }
 
         func history(_ id: UUID, query: String = "") async throws -> [Components.Schemas.Transaction] {

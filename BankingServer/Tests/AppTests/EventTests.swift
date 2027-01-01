@@ -62,23 +62,23 @@ import Testing
             var bens = setup.events(ben).makeAsyncIterator()
 
             let first = try text(try await annas.next())
-            #expect(first.contains("event: balance\ndata: {\"balanceMinor\":0,\"currency\":\"USD\"}\n\n"))
+            #expect(first.contains("event: balance\ndata: {\"amountMinor\":0,\"currency\":\"USD\"}\n\n"))
             #expect(!first.contains("event: transaction"))
             _ = try await bens.next()
 
             _ = try await setup.ledger.deposit(1000, to: anna)
             let deposit = try text(try await annas.next())
             #expect(deposit.contains("event: transaction\ndata: {"))
-            #expect(deposit.contains("\"balanceMinor\":1000"))
+            #expect(deposit.contains("\"amountMinor\":1000"))
 
             _ = try await setup.ledger.transfer(300, from: anna, to: ben)
             let sent = try text(try await annas.next())
             #expect(sent.contains("\"kind\":\"transfer_out\""))
-            #expect(sent.contains("\"balanceMinor\":700"))
+            #expect(sent.contains("\"amountMinor\":700"))
             // Ben's stream was not woken by Anna's deposit, so this is its next chunk.
             let received = try text(try await bens.next())
             #expect(received.contains("\"kind\":\"transfer_in\""))
-            #expect(received.contains("\"balanceMinor\":300"))
+            #expect(received.contains("\"amountMinor\":300"))
         }
     }
 

@@ -18,14 +18,14 @@ final class StoredAccount {
         id = account.id
         owner = account.owner
         currency = account.balance.currency
-        balanceMinor = account.balance.balanceMinor
+        balanceMinor = account.balance.amountMinor
         createdAt = account.createdAt
         self.position = position
     }
 
     var account: Account {
         Account(
-            id: id, owner: owner, balance: .init(balanceMinor: balanceMinor, currency: currency), createdAt: createdAt)
+            id: id, owner: owner, balance: .init(amountMinor: balanceMinor, currency: currency), createdAt: createdAt)
     }
 }
 
@@ -138,7 +138,7 @@ public final class BankingStorage {
                 if let stored = old.removeValue(forKey: account.id) {
                     stored.owner = account.owner
                     stored.currency = account.balance.currency
-                    stored.balanceMinor = account.balance.balanceMinor
+                    stored.balanceMinor = account.balance.amountMinor
                     stored.position = position
                 } else {
                     context.insert(StoredAccount(account, position: position))

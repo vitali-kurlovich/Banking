@@ -122,7 +122,7 @@ public final class AccountModel {
             storage.save([transaction])
         case .balance(let balance):
             account.balance = balance
-            storage.setBalance(balance.balanceMinor, of: account.id)
+            storage.setBalance(balance.amountMinor, of: account.id)
         case .metadata(let metadata):
             apply(metadata)
             noteReceived([metadata])

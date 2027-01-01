@@ -3,7 +3,7 @@ import Foundation
 public typealias Account = Components.Schemas.Account
 public typealias Transaction = Components.Schemas.Transaction
 public typealias TransactionMetadata = Components.Schemas.TransactionMetadata
-public typealias Balance = Components.Schemas.Balance
+public typealias Amount = Components.Schemas.Amount
 typealias Tokens = Components.Schemas.Session
 
 extension Account: Identifiable {}
@@ -16,7 +16,7 @@ public enum Payment: Sendable, Equatable {
 
 public enum AccountEvent: Sendable, Equatable {
     case transaction(Transaction)
-    case balance(Balance)
+    case balance(Amount)
     /// A category or note was saved, here or on another device.
     case metadata(TransactionMetadata)
 }

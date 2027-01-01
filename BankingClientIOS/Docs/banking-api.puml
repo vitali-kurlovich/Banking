@@ -75,7 +75,7 @@ package "API types" as Types {
   struct Account <<generated>> {
     + id : UUID
     + owner : String
-    + balance : Balance
+    + balance : Amount
     + createdAt : Date
   }
   struct Transaction <<generated>> {
@@ -102,13 +102,13 @@ package "API types" as Types {
     + note : String
     + updateDate : Date?
   }
-  struct Balance <<generated>> {
-    + balanceMinor : Int64
+  struct Amount <<generated>> {
+    + amountMinor : Int64
     + currency : String
   }
   enum AccountEvent {
     transaction(Transaction)
-    balance(Balance)
+    balance(Amount)
     metadata(TransactionMetadata)
   }
   enum Payment {
@@ -146,11 +146,11 @@ SessionManager ..> SignedOutError : throws
 BankingServiceProtocol ..> AccountEvent : streams
 BankingServiceProtocol ..> Payment : sends
 AccountEvent --> Transaction
-AccountEvent --> Balance
+AccountEvent --> Amount
 Transaction --> TransactionKind
 AccountEvent --> TransactionMetadata
 BankingServiceProtocol ..> Account
-Account --> Balance
+Account --> Amount
 
 Spec ..> Client : generates on every build
 
