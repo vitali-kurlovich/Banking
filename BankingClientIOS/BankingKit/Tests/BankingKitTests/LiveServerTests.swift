@@ -60,10 +60,13 @@ struct LiveServerTests {
         // Saved while disconnected.
         following.cancel()
         await following.value
-        _ = try await service.setMetadata(of: model.transactions[2], category: "Missed", note: "")
+        let oldest = model.transactions[2]
+        _ = try await service.setMetadata(of: oldest, category: "Missed", note: "")
+        let missed = try await service.send(.transfer(amountMinor: 5, from: from.id, to: to.id), key: "missed")
         let returning = Task { await model.follow(retryDelay: .milliseconds(100)) }
         defer { returning.cancel() }
-        try await waitUntil { model.metadata[model.transactions[2].id]?.category == "Missed" }
+        try await waitUntil { model.metadata[oldest.id]?.category == "Missed" && model.transactions.count == 4 }
+        #expect(model.transactions[0].transferId == missed.transferId)
 
         let history = AccountModel(account: to, service: service, storage: memoryStorage(), pageSize: 2)
         let loading = Task { await history.follow() }
@@ -71,7 +74,7 @@ struct LiveServerTests {
         try await waitUntil { history.hasLoaded }
         #expect(history.hasMore)
         await history.loadMore()
-        #expect(history.transactions.count == 3)
+        #expect(history.transactions.count == 4)
 
         let tooMuch = PaymentModel(service: service)
         await tooMuch.send(.transfer(amountMinor: 5000, from: from.id, to: to.id))

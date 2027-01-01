@@ -2,7 +2,7 @@ import Foundation
 import OpenAPIRuntime
 import OpenAPIURLSession
 
-/// Talks to the server over HTTP. What each call does is described in the protocol.
+/// Talks to the server over HTTP. What each call does is described in `BankingQueries` and `BankingCommands`.
 public struct BankingService: BankingServiceProtocol {
     private let serverURL: URL
     private let transport: any ClientTransport
@@ -142,7 +142,7 @@ public struct BankingService: BankingServiceProtocol {
         }
     }
 
-    public func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error> {
+    public func events(of id: UUID, after lastID: Int?) async throws -> AsyncThrowingStream<AccountEvent, any Error> {
         let body = try await unwrappingErrors {
             try await client.streamAccountEvents(path: .init(id: id), headers: .init(lastEventID: lastID)).ok.body
                 .textEventStream

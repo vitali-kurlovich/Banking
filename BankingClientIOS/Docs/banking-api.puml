@@ -18,24 +18,30 @@ skinparam ranksep 60
 hide empty members
 
 package "Service" as ServicePackage {
-  interface BankingServiceProtocol <<protocol>> {
+  interface BankingServiceProtocol <<protocol>>
+  interface BankingQueries <<protocol>> {
     .. Login ..
     + isSignedIn : Bool
     + sessionExpirations : AsyncStream<Void>
-    + register(email, password)
-    + signIn(email, password)
-    + signOut()
     .. Accounts ..
     + accounts() : [Account]
     + account(id) : Account
-    + createAccount(owner, currency) : Account
     .. Transactions ..
     + transactions(of: id, before, limit) : [Transaction]
     + metadata(ofAccount: id, since: Date?) : [TransactionMetadata]
     + metadata(of: Transaction) : TransactionMetadata
+    + events(of: id, after: Int?) : AsyncThrowingStream<AccountEvent>
+  }
+  interface BankingCommands <<protocol>> {
+    .. Login ..
+    + register(email, password)
+    + signIn(email, password)
+    + signOut()
+    .. Accounts ..
+    + createAccount(owner, currency) : Account
+    .. Transactions ..
     + setMetadata(of: Transaction, category, note) : TransactionMetadata
     + send(Payment, key) : Transaction
-    + events(of: id, after: lastID) : AsyncThrowingStream<AccountEvent>
   }
   struct BankingService {
     + init(serverURL: URL, store: TokenStore)
@@ -128,6 +134,8 @@ package "Errors" as Errors {
 
 file "openapi.yaml\n(the server's)" as Spec
 
+BankingQueries <|-- BankingServiceProtocol
+BankingCommands <|-- BankingServiceProtocol
 BankingServiceProtocol <|.. BankingService
 BankingService *-- SessionManager
 BankingService *-- Client
@@ -144,14 +152,15 @@ AuthMiddleware --> SessionManager : gets and replaces tokens
 ErrorMiddleware ..> APIError : throws
 SessionManager ..> SignedOutError : throws
 
-BankingServiceProtocol ..> AccountEvent : streams
-BankingServiceProtocol ..> Payment : sends
+BankingQueries ..> AccountEvent : streams
+BankingCommands ..> Payment : sends
 AccountEvent --> Transaction
 AccountEvent --> Amount
 Transaction --> TransactionKind
 Transaction --> Amount
 AccountEvent --> TransactionMetadata
-BankingServiceProtocol ..> Account
+BankingQueries ..> Account
+BankingCommands ..> Account
 Account --> Amount
 
 Spec ..> Client : generates on every build

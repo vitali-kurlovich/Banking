@@ -1,7 +1,11 @@
 import Foundation
 
 /// Everything the app can ask the server to do. `BankingService` is the real one.
-public protocol BankingServiceProtocol: Sendable {
+/// Take only `BankingQueries` or `BankingCommands` where one of them is enough.
+public protocol BankingServiceProtocol: BankingQueries, BankingCommands {}
+
+/// What only reads, and changes nothing for the user.
+public protocol BankingQueries: Sendable {
     // MARK: - Login
 
     var isSignedIn: Bool { get async }
@@ -9,17 +13,10 @@ public protocol BankingServiceProtocol: Sendable {
     /// Receives a value when the server ends the session, but not after `signOut()`. For one reader.
     var sessionExpirations: AsyncStream<Void> { get }
 
-    func register(email: String, password: String) async throws
-    func signIn(email: String, password: String) async throws
-
-    /// Signs out on this device at once, then cancels the tokens on the server if it can be reached.
-    func signOut() async
-
     // MARK: - Accounts
 
     func accounts() async throws -> [Account]
     func account(_ id: UUID) async throws -> Account
-    func createAccount(owner: String, currency: String) async throws -> Account
 
     // MARK: - Transactions
 
@@ -32,6 +29,35 @@ public protocol BankingServiceProtocol: Sendable {
     /// The category and note are empty if they have never been set.
     func metadata(of transaction: Transaction) async throws -> TransactionMetadata
 
+    /// Transactions after `lastID`, balances and metadata, as they happen. If `lastID` is nil, only new transactions are
+    /// sent; 0 sends all. Metadata saved before connecting is not sent. Ends when the token expires; call again to
+    /// continue.
+    func events(of id: UUID, after lastID: Int?) async throws -> AsyncThrowingStream<AccountEvent, any Error>
+}
+
+extension BankingQueries {
+    /// The newest page of history.
+    public func transactions(of id: UUID, limit: Int = 50) async throws -> [Transaction] {
+        try await transactions(of: id, before: nil, limit: limit)
+    }
+}
+
+/// What changes something: the session, accounts, money or metadata. Those that create or save return the result.
+public protocol BankingCommands: Sendable {
+    // MARK: - Login
+
+    func register(email: String, password: String) async throws
+    func signIn(email: String, password: String) async throws
+
+    /// Signs out on this device at once, then cancels the tokens on the server if it can be reached.
+    func signOut() async
+
+    // MARK: - Accounts
+
+    func createAccount(owner: String, currency: String) async throws -> Account
+
+    // MARK: - Transactions
+
     /// Replaces both values. Returns them as saved, without surrounding spaces.
     func setMetadata(
         of transaction: Transaction, category: String, note: String
@@ -40,15 +66,4 @@ public protocol BankingServiceProtocol: Sendable {
     /// Repeating a payment with the same key never moves money twice, so a retry must use the key of the first attempt.
     /// Apps should pay through `PaymentModel` in BankingKit, which manages the keys.
     func send(_ payment: Payment, key: String) async throws -> Transaction
-
-    /// Transactions after `lastID`, balances and metadata, as they happen. Metadata saved before connecting is not sent.
-    /// Ends when the token expires; call again to continue.
-    func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error>
-}
-
-extension BankingServiceProtocol {
-    /// The newest page of history.
-    public func transactions(of id: UUID, limit: Int = 50) async throws -> [Transaction] {
-        try await transactions(of: id, before: nil, limit: limit)
-    }
 }

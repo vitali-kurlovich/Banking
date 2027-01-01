@@ -20,7 +20,9 @@ OpenAPIGenerator plugin: choose **Trust & Enable**. On the command line, pass `-
   screens, and amounts of money.
 
 Both are Swift packages that are tested without a simulator. `BankingAPI` does not know about `BankingKit`.
-The models and screens take `any BankingServiceProtocol`; only `BankingApp` creates the real `BankingService`.
+`BankingServiceProtocol` combines `BankingQueries`, which only reads, and `BankingCommands`, which makes changes. Models and
+screens take the one they need, or `any BankingServiceProtocol` if they need both; only `BankingApp` creates the real
+`BankingService`.
 
 Accounts and history are also saved on the device with SwiftData (`BankingStorage`), so they appear at once and can be
 read offline. The server's answers replace this copy, and it is erased when the session ends.

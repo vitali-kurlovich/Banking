@@ -122,6 +122,35 @@ struct ModelTests {
         #expect(server.requests(to: "/api/accounts/\(accountID)/transactions?limit=50").count == 1)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func reconnectingContinuesAfterTheNewestTransaction() async throws {
+        let server = FakeServer { request in
+            let path = request.path ?? ""
+            if path == "/api/login" { return (200, tokensJSON("t")) }
+            if path.hasSuffix("/events") {
+                // Sends the next transaction, then loses the connection.
+                let last = request.headerFields[HTTPField.Name("Last-Event-ID")!].flatMap { Int($0) } ?? 0
+                let json = transactionJSON(id: last + 1).replacing("\n", with: "")
+                return (200, "id: \(last + 1)\nevent: transaction\ndata: \(json)\n\n")
+            }
+            if path.contains("/metadata") { return (200, "[]") }
+            return (200, "[\(transactionJSON(id: 2)),\(transactionJSON(id: 1))]")
+        }
+        let service = server.service()
+        try await service.signIn(email: "a@b.c", password: "password")
+        let account = Account(
+            id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
+        let model = AccountModel(account: account, service: service, storage: memoryStorage())
+        let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
+        defer { following.cancel() }
+
+        while model.transactions.count < 4 { try await Task.sleep(for: .milliseconds(1)) }
+        #expect(model.transactions.suffix(4).map(\.id) == [4, 3, 2, 1])
+        let sent = server.requests(to: "/api/accounts/\(accountID)/events")
+            .map { $0.headerFields[HTTPField.Name("Last-Event-ID")!] }
+        #expect(sent.prefix(2) == ["2", "3"])
+    }
+
     @Test func eventsAreAppliedOnce() throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
