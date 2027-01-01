@@ -29,9 +29,10 @@ public protocol BankingQueries: Sendable {
     /// The category and note are empty if they have never been set.
     func metadata(of transaction: Transaction) async throws -> TransactionMetadata
 
-    /// Transactions after `lastID`, balances and metadata, as they happen. Metadata saved before connecting is not sent.
-    /// Ends when the token expires; call again to continue.
-    func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error>
+    /// Transactions after `lastID`, balances and metadata, as they happen. If `lastID` is nil, only new transactions are
+    /// sent; 0 sends all. Metadata saved before connecting is not sent. Ends when the token expires; call again to
+    /// continue.
+    func events(of id: UUID, after lastID: Int?) async throws -> AsyncThrowingStream<AccountEvent, any Error>
 }
 
 extension BankingQueries {

@@ -41,6 +41,7 @@ public final class AccountModel {
             do {
                 if !hasLoaded { try await loadFirstPage() }
                 var isSynced = false
+                // 0 and not nil if there are none, to get those made since the history was loaded.
                 for try await event in try await service.events(of: account.id, after: transactions.first?.id ?? 0) {
                     isLive = true
                     problem = nil
