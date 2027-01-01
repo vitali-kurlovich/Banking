@@ -73,13 +73,15 @@ import Testing
 
             let sent = try await api.history(sender)
             #expect(sent.map(\.kind) == [.transferOut, .deposit])
-            #expect(sent.map(\.amountMinor) == [-300, 1000])
-            #expect(sent.map(\.balanceAfterMinor) == [700, 1000])
+            #expect(sent.map(\.amount.amountMinor) == [-300, 1000])
+            #expect(sent.map(\.balanceAfter) == [
+                .init(amountMinor: 700, currency: "USD"), .init(amountMinor: 1000, currency: "USD"),
+            ])
             #expect(sent[0].counterpartyId == recipient)
 
             let received = try await api.history(recipient)
             #expect(received.map(\.kind) == [.transferIn])
-            #expect(received[0].amountMinor == 300)
+            #expect(received[0].amount == .init(amountMinor: 300, currency: "USD"))
             #expect(received[0].counterpartyId == sender)
             #expect(received[0].transferId != nil)
             #expect(received[0].transferId == sent[0].transferId)
@@ -141,9 +143,9 @@ import Testing
             let id = try await api.account()
             for amount in 1...5 { _ = try await api.deposit(Int64(amount), to: id) }
             let first = try await api.history(id, query: "?limit=2")
-            #expect(first.map(\.amountMinor) == [5, 4])
+            #expect(first.map(\.amount.amountMinor) == [5, 4])
             let second = try await api.history(id, query: "?limit=2&before=\(first[1].id)")
-            #expect(second.map(\.amountMinor) == [3, 2])
+            #expect(second.map(\.amount.amountMinor) == [3, 2])
             for query in ["?limit=0", "?limit=101", "?limit=x", "?before=x"] {
                 let response = try await api.client.execute(uri: "/api/accounts/\(id)/transactions\(query)", method: .get)
                 #expect(response.status == .badRequest)

@@ -48,8 +48,8 @@ final class StoredTransaction {
         id = transaction.id
         accountID = transaction.accountId
         kind = transaction.kind.rawValue
-        amountMinor = transaction.amountMinor
-        balanceAfterMinor = transaction.balanceAfterMinor
+        amountMinor = transaction.amount.amountMinor
+        balanceAfterMinor = transaction.balanceAfter.amountMinor
         transferID = transaction.transferId
         counterpartyID = transaction.counterpartyId
         createdAt = transaction.createdAt
@@ -58,10 +58,11 @@ final class StoredTransaction {
     }
 
     /// Nil if the kind was saved by a version of the app that knew more kinds.
-    var transaction: Transaction? {
+    func transaction(currency: String) -> Transaction? {
         guard let kind = Components.Schemas.TransactionKind(rawValue: kind) else { return nil }
         return Transaction(
-            id: id, accountId: accountID, kind: kind, amountMinor: amountMinor, balanceAfterMinor: balanceAfterMinor,
+            id: id, accountId: accountID, kind: kind, amount: .init(amountMinor: amountMinor, currency: currency),
+            balanceAfter: .init(amountMinor: balanceAfterMinor, currency: currency),
             transferId: transferID, counterpartyId: counterpartyID, createdAt: createdAt, category: category, note: note)
     }
 }
@@ -123,9 +124,10 @@ public final class BankingStorage {
         fetch(FetchDescriptor<StoredAccount>(sortBy: [SortDescriptor(\.position)])).map(\.account)
     }
 
-    /// Newest first, without gaps.
+    /// Newest first, without gaps. Empty if the account is not saved, because its currency is needed.
     func transactions(of id: UUID) -> [Transaction] {
-        fetch(stored(of: id)).compactMap(\.transaction)
+        guard let currency = storedAccount(id)?.currency else { return [] }
+        return fetch(stored(of: id)).compactMap { $0.transaction(currency: currency) }
     }
 
     // MARK: - Writing
@@ -153,7 +155,7 @@ public final class BankingStorage {
 
     func setBalance(_ balanceMinor: Int64, of id: UUID) {
         change {
-            fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == id })).first?.balanceMinor = balanceMinor
+            storedAccount(id)?.balanceMinor = balanceMinor
         }
     }
 
@@ -208,6 +210,10 @@ public final class BankingStorage {
                 context.insert(StoredTransaction(transaction))
             }
         }
+    }
+
+    private func storedAccount(_ id: UUID) -> StoredAccount? {
+        fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == id })).first
     }
 
     private func stored(of id: UUID) -> FetchDescriptor<StoredTransaction> {

@@ -50,7 +50,7 @@ struct LiveServerTests {
             guard case .done = payment.state else { Issue.record("Not paid: \(payment.state)"); return }
         }
         try await waitUntil { model.account.balance.amountMinor == 600 }
-        #expect(model.transactions.map(\.amountMinor) == [300, 200, 100])
+        #expect(model.transactions.map(\.amount.amountMinor) == [300, 200, 100])
         #expect(try await service.account(from.id).balance.amountMinor == 400)
 
         // As if saved on another device.

@@ -51,8 +51,8 @@ public let accountID = UUID(uuidString: "6F1C2F0E-6F0B-4A55-9D2C-0C9A0F1B7E11")!
 
 public func transactionJSON(id: Int, amount: Int64 = 100) -> String {
     """
-    {"id":\(id),"accountId":"\(accountID)","kind":"deposit","amountMinor":\(amount),
-     "balanceAfterMinor":\(amount),"createdAt":"2026-01-01T00:00:00Z"}
+    {"id":\(id),"accountId":"\(accountID)","kind":"deposit","amount":{"amountMinor":\(amount),"currency":"USD"},
+     "balanceAfter":{"amountMinor":\(amount),"currency":"USD"},"createdAt":"2026-01-01T00:00:00Z"}
     """
 }
 

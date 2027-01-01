@@ -94,14 +94,18 @@ struct AccountEvents: AsyncSequence, Sendable {
             lastID = newest
 
             var text = started ? "" : "retry: 3000\n\n"
-            for transaction in try await Components.Schemas.Transaction.list(transactions, on: db) {
-                text += try Self.event("transaction", id: transaction.id, transaction)
+            var account: Account?
+            if !started || !transactions.isEmpty {
+                account = try await Account.find(events.accountID, on: db)
+                guard let account else { return nil }
+                for transaction in try await Components.Schemas.Transaction.list(transactions, in: account, on: db) {
+                    text += try Self.event("transaction", id: transaction.id, transaction)
+                }
             }
             for metadata in metadata {
                 text += try Self.event("metadata", id: newest, Components.Schemas.TransactionMetadata(metadata))
             }
-            if !started || !transactions.isEmpty {
-                guard let account = try await Account.find(events.accountID, on: db) else { return nil }
+            if let account {
                 text += try Self.event(
                     "balance", id: newest,
                     Components.Schemas.Amount(amountMinor: account.balanceMinor, currency: account.currency))

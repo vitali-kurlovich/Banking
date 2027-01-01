@@ -4,16 +4,14 @@ import SwiftUI
 
 /// Edits the category and note of one transaction.
 struct MetadataView: View {
-    private let currency: String
     private let onSave: (TransactionMetadata) -> Void
     @State private var model: MetadataModel
     @Environment(\.dismiss) private var dismiss
 
     init(
-        transaction: BankingAPI.Transaction, currency: String, service: any BankingServiceProtocol,
+        transaction: BankingAPI.Transaction, service: any BankingServiceProtocol,
         onSave: @escaping (TransactionMetadata) -> Void
     ) {
-        self.currency = currency
         self.onSave = onSave
         _model = State(initialValue: MetadataModel(transaction: transaction, service: service))
     }
@@ -21,7 +19,7 @@ struct MetadataView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { TransactionRow(transaction: model.transaction, currency: currency, showsMetadata: false) }
+                Section { TransactionRow(transaction: model.transaction, showsMetadata: false) }
                 switch model.state {
                 case .loading:
                     ProgressView().frame(maxWidth: .infinity)

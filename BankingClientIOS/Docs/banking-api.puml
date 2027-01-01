@@ -85,8 +85,8 @@ package "API types" as Types {
     + id : Int
     + accountId : UUID
     + kind : TransactionKind
-    + amountMinor : Int64
-    + balanceAfterMinor : Int64
+    + amount : Amount
+    + balanceAfter : Amount
     + transferId : UUID?
     + counterpartyId : UUID?
     + createdAt : Date
@@ -151,6 +151,7 @@ BankingServiceProtocol ..> Payment : sends
 AccountEvent --> Transaction
 AccountEvent --> Amount
 Transaction --> TransactionKind
+Transaction --> Amount
 AccountEvent --> TransactionMetadata
 BankingServiceProtocol ..> Account
 Account --> Amount

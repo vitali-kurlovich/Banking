@@ -49,7 +49,7 @@ struct AccountView: View {
                 }
                 ForEach(model.transactions) { transaction in
                     Button { sheet = .metadata(transaction) } label: {
-                        TransactionRow(transaction: transaction, currency: model.account.balance.currency)
+                        TransactionRow(transaction: transaction)
                     }
                     .tint(.primary)
                     .accessibilityHint("Edits the category and note")
@@ -74,7 +74,7 @@ struct AccountView: View {
             case .deposit: PaymentView(account: model.account, isTransfer: false, service: service)
             case .transfer: PaymentView(account: model.account, isTransfer: true, service: service)
             case .metadata(let transaction):
-                MetadataView(transaction: transaction, currency: model.account.balance.currency, service: service) {
+                MetadataView(transaction: transaction, service: service) {
                     model.apply($0)
                 }
             }
@@ -84,14 +84,13 @@ struct AccountView: View {
 
 struct TransactionRow: View {
     let transaction: BankingAPI.Transaction
-    let currency: String
     var showsMetadata = true
 
     var body: some View {
         LabeledContent {
-            Text(Money.format(transaction.amountMinor, currency: currency, showPlus: true))
+            Text(Money.format(transaction.amount.amountMinor, currency: transaction.amount.currency, showPlus: true))
                 .monospacedDigit()
-                .foregroundStyle(transaction.amountMinor > 0 ? .green : .primary)
+                .foregroundStyle(transaction.amount.amountMinor > 0 ? .green : .primary)
         } label: {
             Text(title)
             // One view, because each further view in a label is drawn fainter than the last.

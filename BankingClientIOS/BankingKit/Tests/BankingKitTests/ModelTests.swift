@@ -99,6 +99,7 @@ struct ModelTests {
         let account = Account(
             id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
         let storage = memoryStorage()
+        storage.replaceAccounts(with: [account])
         let model = AccountModel(account: account, service: service, storage: storage)
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
         defer { following.cancel() }

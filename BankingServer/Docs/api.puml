@@ -202,8 +202,8 @@ map "Transaction" as Transaction {
   id => integer
   accountId => UUID
   kind => TransactionKind
-  amountMinor => int64
-  balanceAfterMinor => int64
+  amount => Amount
+  balanceAfter => Amount
   transferId? => UUID
   counterpartyId? => UUID
   createdAt => date-time
@@ -253,5 +253,7 @@ createTransfer::body --> CreateTransfer
 createTransfer::201 --> Transaction
 Account::balance --> Amount
 Transaction::kind --> TransactionKind
+Transaction::amount --> Amount
+Transaction::balanceAfter --> Amount
 
 @enduml
