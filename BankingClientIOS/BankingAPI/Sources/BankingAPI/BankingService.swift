@@ -142,9 +142,10 @@ public struct BankingService: BankingServiceProtocol {
         }
     }
 
-    public func events(of id: UUID) async throws -> AsyncThrowingStream<AccountEvent, any Error> {
+    public func events(of id: UUID, after lastID: Int) async throws -> AsyncThrowingStream<AccountEvent, any Error> {
         let body = try await unwrappingErrors {
-            try await client.streamAccountEvents(path: .init(id: id)).ok.body.textEventStream
+            try await client.streamAccountEvents(path: .init(id: id), headers: .init(lastEventID: lastID)).ok.body
+                .textEventStream
         }
         return AsyncThrowingStream { continuation in
             let task = Task {

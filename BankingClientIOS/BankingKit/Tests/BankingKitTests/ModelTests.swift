@@ -118,42 +118,37 @@ struct ModelTests {
             path, "\(path)?lastUpdate=2026-01-01T00:00:02Z", "\(path)?lastUpdate=2026-01-01T00:00:03Z",
             "\(path)?lastUpdate=2026-01-01T00:00:04Z",
         ])
+        // The transactions themselves are loaded only once.
+        #expect(server.requests(to: "/api/accounts/\(accountID)/transactions?limit=50").count == 1)
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func transactionsMadeWhileDisconnectedAreLoaded() async throws {
-        // The newest page before the first connection, then after each connection.
-        let pages = [[2, 1], [3, 2], [6, 5]]
-        let count = Mutex(0)
+    func reconnectingContinuesAfterTheNewestTransaction() async throws {
         let server = FakeServer { request in
             let path = request.path ?? ""
             if path == "/api/login" { return (200, tokensJSON("t")) }
             if path.hasSuffix("/events") {
-                return (200, "id: 1\nevent: balance\ndata: {\"amountMinor\":1,\"currency\":\"USD\"}\n\n")
+                // Sends the next transaction, then loses the connection.
+                let last = request.headerFields[HTTPField.Name("Last-Event-ID")!].flatMap { Int($0) } ?? 0
+                let json = transactionJSON(id: last + 1).replacing("\n", with: "")
+                return (200, "id: \(last + 1)\nevent: transaction\ndata: \(json)\n\n")
             }
             if path.contains("/metadata") { return (200, "[]") }
-            let page = count.withLock { count in
-                defer { count += 1 }
-                return pages[min(count, pages.count - 1)]
-            }
-            return (200, "[\(page.map { transactionJSON(id: $0) }.joined(separator: ","))]")
+            return (200, "[\(transactionJSON(id: 2)),\(transactionJSON(id: 1))]")
         }
         let service = server.service()
         try await service.signIn(email: "a@b.c", password: "password")
         let account = Account(
             id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
-        let storage = memoryStorage()
-        storage.replaceAccounts(with: [account])
-        let model = AccountModel(account: account, service: service, storage: storage, pageSize: 2)
-        let following = Task { await model.follow(retryDelay: .milliseconds(200)) }
+        let model = AccountModel(account: account, service: service, storage: memoryStorage())
+        let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
         defer { following.cancel() }
 
-        while model.transactions.map(\.id) != [3, 2, 1] { try await Task.sleep(for: .milliseconds(1)) }
-        #expect(storage.transactions(of: accountID) == model.transactions)
-        // A whole page of new ones: 4 could be missing, so the older ones are not shown after them.
-        while model.transactions.map(\.id) != [6, 5] { try await Task.sleep(for: .milliseconds(1)) }
-        #expect(storage.transactions(of: accountID) == model.transactions)
-        #expect(model.hasMore)
+        while model.transactions.count < 4 { try await Task.sleep(for: .milliseconds(1)) }
+        #expect(model.transactions.suffix(4).map(\.id) == [4, 3, 2, 1])
+        let sent = server.requests(to: "/api/accounts/\(accountID)/events")
+            .map { $0.headerFields[HTTPField.Name("Last-Event-ID")!] }
+        #expect(sent.prefix(2) == ["2", "3"])
     }
 
     @Test func eventsAreAppliedOnce() throws {

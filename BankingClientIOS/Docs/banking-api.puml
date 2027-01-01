@@ -30,7 +30,7 @@ package "Service" as ServicePackage {
     + transactions(of: id, before, limit) : [Transaction]
     + metadata(ofAccount: id, since: Date?) : [TransactionMetadata]
     + metadata(of: Transaction) : TransactionMetadata
-    + events(of: id) : AsyncThrowingStream<AccountEvent>
+    + events(of: id, after: lastID) : AsyncThrowingStream<AccountEvent>
   }
   interface BankingCommands <<protocol>> {
     .. Login ..
