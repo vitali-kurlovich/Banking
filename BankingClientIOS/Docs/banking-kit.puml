@@ -107,9 +107,11 @@ package "BankingKit" as Kit {
   }
 }
 
+!ifndef BANKING_API_SHOWN
 package "BankingAPI" as API {
   interface BankingServiceProtocol <<protocol>>
 }
+!endif
 
 AppSession --> BankingStorage : erases when the\nsession ends
 AccountsView *-- AccountsModel
@@ -127,7 +129,7 @@ BankingStorage --> StoredTransaction
 StoredAccount "1" .. "0..*" StoredTransaction : accountID
 
 ' All four models call BankingServiceProtocol. One arrow for the package keeps the diagram readable.
-Kit --> API : every model calls\nBankingServiceProtocol
+Kit --> BankingServiceProtocol : called by\nevery model
 
 note bottom of PaymentState
   unconfirmed: no answer arrived, so it is not known

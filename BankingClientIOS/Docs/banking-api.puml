@@ -3,6 +3,9 @@
 ' Render with: plantuml -tsvg Docs/banking-api.puml
 title BankingAPI: talks to the server
 
+' Tells banking-kit.puml that the protocol is already drawn when client.puml includes both.
+!define BANKING_API_SHOWN
+
 ' Allows the openapi.yaml file next to classes.
 allowmixing
 

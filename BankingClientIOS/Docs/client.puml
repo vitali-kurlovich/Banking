@@ -1,9 +1,11 @@
 @startuml ios-banking-client
 
-title iOS Client
-
-
+package "BankingAPI" as API {
 !include banking-api.puml
+}
 !include banking-kit.puml
+
+' After the includes, because each of them sets its own title
+title iOS Client
 
 @enduml
