@@ -215,8 +215,7 @@ extension Components.Schemas.Account {
         self.init(
             id: try account.requireID(),
             owner: account.owner,
-            currency: account.currency,
-            balanceMinor: account.balanceMinor,
+            balance: .init(balanceMinor: account.balanceMinor, currency: account.currency),
             createdAt: try required(account.createdAt, "accounts.created_at")
         )
     }

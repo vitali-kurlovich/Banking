@@ -121,7 +121,7 @@ public final class AccountModel {
             transactions.insert(transaction, at: 0)
             storage.save([transaction])
         case .balance(let balance):
-            account.balanceMinor = balance.balanceMinor
+            account.balance = balance
             storage.setBalance(balance.balanceMinor, of: account.id)
         case .metadata(let metadata):
             apply(metadata)

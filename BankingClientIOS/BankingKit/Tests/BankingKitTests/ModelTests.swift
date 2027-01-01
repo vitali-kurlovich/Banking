@@ -96,7 +96,8 @@ struct ModelTests {
         }
         let service = server.service()
         try await service.signIn(email: "a@b.c", password: "password")
-        let account = Account(id: accountID, owner: "Anna", currency: "USD", balanceMinor: 0, createdAt: .now)
+        let account = Account(
+            id: accountID, owner: "Anna", balance: .init(balanceMinor: 0, currency: "USD"), createdAt: .now)
         let storage = memoryStorage()
         let model = AccountModel(account: account, service: service, storage: storage)
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
@@ -123,13 +124,14 @@ struct ModelTests {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let transaction = try decoder.decode(Transaction.self, from: Data(transactionJSON(id: 7).utf8))
-        let account = Account(id: accountID, owner: "Anna", currency: "USD", balanceMinor: 0, createdAt: .now)
+        let account = Account(
+            id: accountID, owner: "Anna", balance: .init(balanceMinor: 0, currency: "USD"), createdAt: .now)
         let model = AccountModel(account: account, service: FakeServer { _ in (500, "") }.service(), storage: memoryStorage())
         model.apply(.transaction(transaction))
         model.apply(.transaction(transaction))
         model.apply(.balance(.init(balanceMinor: 100, currency: "USD")))
         #expect(model.transactions.map(\.id) == [7])
-        #expect(model.account.balanceMinor == 100)
+        #expect(model.account.balance.balanceMinor == 100)
 
         model.apply(.metadata(.init(transactionId: 7, accountId: accountID, category: "Food", note: "")))
         model.apply(TransactionMetadata(transactionId: 8, accountId: accountID, category: "Other", note: ""))

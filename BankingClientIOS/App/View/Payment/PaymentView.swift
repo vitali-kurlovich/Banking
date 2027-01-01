@@ -26,7 +26,7 @@ struct PaymentView: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent(account.currency) {
+                    LabeledContent(account.balance.currency) {
                         TextField("Amount", text: $amount)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
@@ -92,7 +92,7 @@ struct PaymentView: View {
 
     /// Nil until the form is filled in correctly.
     private var payment: Payment? {
-        guard let amount = Money.parse(amount, currency: account.currency) else { return nil }
+        guard let amount = Money.parse(amount, currency: account.balance.currency) else { return nil }
         guard isTransfer else { return .deposit(amountMinor: amount, to: account.id) }
         let id = recipient ?? UUID(uuidString: otherID.trimmingCharacters(in: .whitespacesAndNewlines))
         guard let id, id != account.id else { return nil }
@@ -102,7 +102,7 @@ struct PaymentView: View {
     /// Without the list, the user can still enter an id.
     private func loadRecipients() async {
         let accounts = (try? await service.accounts()) ?? []
-        recipients = accounts.filter { $0.id != account.id && $0.currency == account.currency }
+        recipients = accounts.filter { $0.id != account.id && $0.balance.currency == account.balance.currency }
         // Do not change the form under someone who has started typing an id.
         if otherID.isEmpty, isEditing { recipient = recipients.first?.id }
     }

@@ -30,7 +30,7 @@ struct AccountView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(Money.format(model.account.balanceMinor, currency: model.account.currency))
+                    Text(Money.format(model.account.balance.balanceMinor, currency: model.account.balance.currency))
                         .font(.largeTitle.bold().monospacedDigit())
                         .contentTransition(.numericText())
                         .accessibilityIdentifier("balance")
@@ -49,7 +49,7 @@ struct AccountView: View {
                 }
                 ForEach(model.transactions) { transaction in
                     Button { sheet = .metadata(transaction) } label: {
-                        TransactionRow(transaction: transaction, currency: model.account.currency)
+                        TransactionRow(transaction: transaction, currency: model.account.balance.currency)
                     }
                     .tint(.primary)
                     .accessibilityHint("Edits the category and note")
@@ -74,7 +74,7 @@ struct AccountView: View {
             case .deposit: PaymentView(account: model.account, isTransfer: false, service: service)
             case .transfer: PaymentView(account: model.account, isTransfer: true, service: service)
             case .metadata(let transaction):
-                MetadataView(transaction: transaction, currency: model.account.currency, service: service) {
+                MetadataView(transaction: transaction, currency: model.account.balance.currency, service: service) {
                     model.apply($0)
                 }
             }

@@ -9,8 +9,10 @@ import Testing
 
 @MainActor
 struct StorageTests {
-    private let anna = Account(id: accountID, owner: "Anna", currency: "USD", balanceMinor: 5, createdAt: .distantPast)
-    private let ben = Account(id: UUID(), owner: "Ben", currency: "EUR", balanceMinor: 7, createdAt: .distantPast)
+    private let anna = Account(
+        id: accountID, owner: "Anna", balance: .init(balanceMinor: 5, currency: "USD"), createdAt: .distantPast)
+    private let ben = Account(
+        id: UUID(), owner: "Ben", balance: .init(balanceMinor: 7, currency: "EUR"), createdAt: .distantPast)
 
     private func withDirectory(_ work: (URL) throws -> Void) throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "BankingStorage-\(UUID())")
@@ -63,7 +65,7 @@ struct StorageTests {
         #expect(storage.transactions(of: accountID).map(\.category) == [nil, "Food"])
 
         storage.setBalance(99, of: accountID)
-        #expect(storage.accounts().map(\.balanceMinor) == [99, 7])
+        #expect(storage.accounts().map(\.balance.balanceMinor) == [99, 7])
         storage.replaceAccounts(with: [ben])
         #expect(storage.accounts() == [ben])
         #expect(storage.transactions(of: accountID).isEmpty)
@@ -114,7 +116,7 @@ struct StorageTests {
     func savedDataIsShownOffline() async throws {
         let isOffline = Mutex(false)
         let account = """
-            {"id":"\(accountID)","owner":"Anna","currency":"USD","balanceMinor":100,"createdAt":"2026-01-01T00:00:00Z"}
+            {"id":"\(accountID)","owner":"Anna","balance":{"balanceMinor":100,"currency":"USD"},"createdAt":"2026-01-01T00:00:00Z"}
             """
         let server = FakeServer { request in
             if isOffline.withLock({ $0 }) { throw URLError(.notConnectedToInternet) }
@@ -145,14 +147,14 @@ struct StorageTests {
         await accounts.load()
         let model = AccountModel(account: try #require(accounts.accounts?.first), service: service, storage: storage)
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
-        while model.account.balanceMinor != 150 { try await Task.sleep(for: .milliseconds(5)) }
+        while model.account.balance.balanceMinor != 150 { try await Task.sleep(for: .milliseconds(5)) }
         following.cancel()
         await following.value
 
         isOffline.withLock { $0 = true }
         let offlineAccounts = AccountsModel(service: service, storage: storage)
         await offlineAccounts.load()
-        #expect(offlineAccounts.accounts?.map(\.balanceMinor) == [150])
+        #expect(offlineAccounts.accounts?.map(\.balance.balanceMinor) == [150])
         #expect(offlineAccounts.problem != nil)
 
         let offline = AccountModel(

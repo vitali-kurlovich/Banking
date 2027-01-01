@@ -75,8 +75,7 @@ package "API types" as Types {
   struct Account <<generated>> {
     + id : UUID
     + owner : String
-    + currency : String
-    + balanceMinor : Int64
+    + balance : Balance
     + createdAt : Date
   }
   struct Transaction <<generated>> {
@@ -151,6 +150,7 @@ AccountEvent --> Balance
 Transaction --> TransactionKind
 AccountEvent --> TransactionMetadata
 BankingServiceProtocol ..> Account
+Account --> Balance
 
 Spec ..> Client : generates on every build
 

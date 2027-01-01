@@ -27,7 +27,7 @@ import Testing
             #expect(response.status == .created)
             let created = try decode(Components.Schemas.Account.self, response)
             #expect(created.owner == "Anna")
-            #expect(created.balanceMinor == 0)
+            #expect(created.balance == .init(balanceMinor: 0, currency: "USD"))
 
             let fetched = try await client.execute(uri: "/api/accounts/\(created.id)", method: .get)
             let fetchedAccount = try decode(Components.Schemas.Account.self, fetched)
