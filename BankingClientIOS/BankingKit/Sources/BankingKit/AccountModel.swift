@@ -8,6 +8,8 @@ public final class AccountModel {
     public private(set) var account: Account
     /// Newest first.
     public private(set) var transactions: [Transaction] = []
+    /// Categories and notes by transaction id, also of transactions that are not loaded yet. Cleared ones are empty.
+    public private(set) var metadata: [Int: TransactionMetadata] = [:]
     /// Whether the history has come from the server, and not only from this device.
     public private(set) var hasLoaded = false
     public private(set) var hasMore = false
@@ -31,7 +33,10 @@ public final class AccountModel {
     /// Loads the history, then follows changes until cancelled. Reconnects when the connection is lost.
     public func follow(retryDelay: Duration = .seconds(3)) async {
         defer { isLive = false }
-        if !hasLoaded, transactions.isEmpty { transactions = storage.transactions(of: account.id) }
+        if !hasLoaded, transactions.isEmpty {
+            transactions = storage.transactions(of: account.id)
+            metadata = storage.metadata(of: account.id)
+        }
         while !Task.isCancelled {
             do {
                 if !hasLoaded { try await loadFirstPage() }
@@ -97,20 +102,11 @@ public final class AccountModel {
         apply([metadata])
     }
 
-    private func apply(_ metadata: [TransactionMetadata]) {
-        let new = Dictionary(metadata.map { ($0.transactionId, $0) }) { $1 }
-        var changed: [Transaction] = []
-        for index in transactions.indices {
-            guard let new = new[transactions[index].id] else { continue }
-            var transaction = transactions[index]
-            // The server leaves empty values out of transactions.
-            transaction.category = new.category.isEmpty ? nil : new.category
-            transaction.note = new.note.isEmpty ? nil : new.note
-            guard transaction != transactions[index] else { continue }
-            transactions[index] = transaction
-            changed.append(transaction)
-        }
-        if !changed.isEmpty { storage.save(changed) }
+    private func apply(_ new: [TransactionMetadata]) {
+        let changed = new.filter { metadata[$0.transactionId] != $0 }
+        guard !changed.isEmpty else { return }
+        for changed in changed { metadata[changed.transactionId] = changed }
+        storage.save(changed, of: account.id)
     }
 
     func apply(_ event: AccountEvent) {
@@ -122,7 +118,7 @@ public final class AccountModel {
             storage.save([transaction])
         case .balance(let balance):
             account.balance = balance
-            storage.setBalance(balance.balanceMinor, of: account.id)
+            storage.setBalance(balance.amountMinor, of: account.id)
         case .metadata(let metadata):
             apply(metadata)
             noteReceived([metadata])

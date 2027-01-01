@@ -83,7 +83,7 @@ struct ModelTests {
             let path = request.path ?? ""
             if path == "/api/login" { return (200, tokensJSON("t")) }
             if path.hasSuffix("/events") {
-                let balance = "id: 2\nevent: balance\ndata: {\"balanceMinor\":200,\"currency\":\"USD\"}\n\n"
+                let balance = "id: 2\nevent: balance\ndata: {\"amountMinor\":200,\"currency\":\"USD\"}\n\n"
                 return (200, balance + (queries.withLock { $0.count } == 1 ? event : ""))
             }
             if path.contains("/metadata") {
@@ -97,19 +97,21 @@ struct ModelTests {
         let service = server.service()
         try await service.signIn(email: "a@b.c", password: "password")
         let account = Account(
-            id: accountID, owner: "Anna", balance: .init(balanceMinor: 0, currency: "USD"), createdAt: .now)
+            id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
         let storage = memoryStorage()
+        storage.replaceAccounts(with: [account])
         let model = AccountModel(account: account, service: service, storage: storage)
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
         defer { following.cancel() }
 
-        while model.transactions.map(\.category) != ["Two", "One"] { try await Task.sleep(for: .milliseconds(1)) }
+        while model.metadata.mapValues(\.category) != [1: "One", 2: "Two"] { try await Task.sleep(for: .milliseconds(1)) }
         // Saved here, so it says nothing about what other devices saved before it.
         model.apply(TransactionMetadata(
             transactionId: 1, accountId: accountID, category: "Mine", note: "", updateDate: .distantFuture))
         while queries.withLock({ $0.count }) < 4 { try await Task.sleep(for: .milliseconds(5)) }
 
-        #expect(model.transactions.map(\.category) == ["Event", nil])
+        #expect(model.metadata.mapValues(\.category) == [1: "", 2: "Event"])
+        #expect(storage.metadata(of: accountID) == model.metadata)
         #expect(storage.transactions(of: accountID) == model.transactions)
         let path = "/api/accounts/\(accountID)/metadata"
         #expect(queries.withLock { Array($0.prefix(4)) } == [
@@ -125,17 +127,17 @@ struct ModelTests {
         decoder.dateDecodingStrategy = .iso8601
         let transaction = try decoder.decode(Transaction.self, from: Data(transactionJSON(id: 7).utf8))
         let account = Account(
-            id: accountID, owner: "Anna", balance: .init(balanceMinor: 0, currency: "USD"), createdAt: .now)
+            id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
         let model = AccountModel(account: account, service: FakeServer { _ in (500, "") }.service(), storage: memoryStorage())
         model.apply(.transaction(transaction))
         model.apply(.transaction(transaction))
-        model.apply(.balance(.init(balanceMinor: 100, currency: "USD")))
+        model.apply(.balance(.init(amountMinor: 100, currency: "USD")))
         #expect(model.transactions.map(\.id) == [7])
-        #expect(model.account.balance.balanceMinor == 100)
+        #expect(model.account.balance.amountMinor == 100)
 
         model.apply(.metadata(.init(transactionId: 7, accountId: accountID, category: "Food", note: "")))
         model.apply(TransactionMetadata(transactionId: 8, accountId: accountID, category: "Other", note: ""))
-        #expect(model.transactions.map(\.category) == ["Food"])
-        #expect(model.transactions.map(\.note) == [nil])
+        // Kept for when an older page with transaction 8 is loaded.
+        #expect(model.metadata.mapValues(\.category) == [7: "Food", 8: "Other"])
     }
 }

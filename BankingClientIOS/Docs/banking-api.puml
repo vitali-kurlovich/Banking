@@ -3,6 +3,9 @@
 ' Render with: plantuml -tsvg Docs/banking-api.puml
 title BankingAPI: talks to the server
 
+' Tells banking-kit.puml that the protocol is already drawn when client.puml includes both.
+!define BANKING_API_SHOWN
+
 ' Allows the openapi.yaml file next to classes.
 allowmixing
 
@@ -75,20 +78,18 @@ package "API types" as Types {
   struct Account <<generated>> {
     + id : UUID
     + owner : String
-    + balance : Balance
+    + balance : Amount
     + createdAt : Date
   }
   struct Transaction <<generated>> {
     + id : Int
     + accountId : UUID
     + kind : TransactionKind
-    + amountMinor : Int64
-    + balanceAfterMinor : Int64
+    + amount : Amount
+    + balanceAfter : Amount
     + transferId : UUID?
     + counterpartyId : UUID?
     + createdAt : Date
-    + category : String?
-    + note : String?
   }
   enum TransactionKind <<generated>> {
     deposit
@@ -102,13 +103,13 @@ package "API types" as Types {
     + note : String
     + updateDate : Date?
   }
-  struct Balance <<generated>> {
-    + balanceMinor : Int64
+  struct Amount <<generated>> {
+    + amountMinor : Int64
     + currency : String
   }
   enum AccountEvent {
     transaction(Transaction)
-    balance(Balance)
+    balance(Amount)
     metadata(TransactionMetadata)
   }
   enum Payment {
@@ -146,11 +147,12 @@ SessionManager ..> SignedOutError : throws
 BankingServiceProtocol ..> AccountEvent : streams
 BankingServiceProtocol ..> Payment : sends
 AccountEvent --> Transaction
-AccountEvent --> Balance
+AccountEvent --> Amount
 Transaction --> TransactionKind
+Transaction --> Amount
 AccountEvent --> TransactionMetadata
 BankingServiceProtocol ..> Account
-Account --> Balance
+Account --> Amount
 
 Spec ..> Client : generates on every build
 

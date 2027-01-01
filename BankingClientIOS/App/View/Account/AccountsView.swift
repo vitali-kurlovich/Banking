@@ -61,7 +61,7 @@ private struct AccountRow: View {
 
     var body: some View {
         LabeledContent {
-            Text(Money.format(account.balance.balanceMinor, currency: account.balance.currency)).monospacedDigit()
+            Text(Money.format(account.balance.amountMinor, currency: account.balance.currency)).monospacedDigit()
         } label: {
             Text(account.owner)
             Text(account.balance.currency)

@@ -158,7 +158,7 @@ public struct BankingService: BankingServiceProtocol {
                         case "transaction":
                             continuation.yield(.transaction(try decoder.decode(Transaction.self, from: data)))
                         case "balance":
-                            continuation.yield(.balance(try decoder.decode(Balance.self, from: data)))
+                            continuation.yield(.balance(try decoder.decode(Amount.self, from: data)))
                         case "metadata":
                             continuation.yield(.metadata(try decoder.decode(TransactionMetadata.self, from: data)))
                         default: continue

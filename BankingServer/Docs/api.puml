@@ -123,7 +123,7 @@ map "GET /api/accounts/{id}/events" as streamAccountEvents {
   path id => UUID
   header Last-Event-ID? => integer
   query after? => integer
-  200 => stream of Transaction, Balance, TransactionMetadata
+  200 => stream of Transaction, Amount, TransactionMetadata
   errors => 400, 401, 404
 }
 
@@ -175,12 +175,12 @@ map "CreateAccount" as CreateAccount {
 map "Account" as Account {
   id => UUID
   owner => string
-  balance => Balance
+  balance => Amount
   createdAt => date-time
 }
 
-map "Balance" as Balance {
-  balanceMinor => int64
+map "Amount" as Amount {
+  amountMinor => int64
   currency => string
 }
 
@@ -202,13 +202,11 @@ map "Transaction" as Transaction {
   id => integer
   accountId => UUID
   kind => TransactionKind
-  amountMinor => int64
-  balanceAfterMinor => int64
+  amount => Amount
+  balanceAfter => Amount
   transferId? => UUID
   counterpartyId? => UUID
   createdAt => date-time
-  category? => string
-  note? => string
 }
 
 map "SetTransactionMetadata" as SetTransactionMetadata {
@@ -247,11 +245,13 @@ setTransactionMetadata::body --> SetTransactionMetadata
 setTransactionMetadata::200 --> TransactionMetadata
 listTransactionMetadata::200 --> TransactionMetadata
 streamAccountEvents::200 ..> Transaction
-streamAccountEvents::200 ..> Balance
+streamAccountEvents::200 ..> Amount
 streamAccountEvents::200 ..> TransactionMetadata
 createTransfer::body --> CreateTransfer
 createTransfer::201 --> Transaction
-Account::balance --> Balance
+Account::balance --> Amount
 Transaction::kind --> TransactionKind
+Transaction::amount --> Amount
+Transaction::balanceAfter --> Amount
 
 @enduml

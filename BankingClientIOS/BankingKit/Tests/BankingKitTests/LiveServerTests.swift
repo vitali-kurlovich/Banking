@@ -34,7 +34,7 @@ struct LiveServerTests {
         #expect(metadata.note == "June")
         #expect(metadata.updateDate != nil)
         #expect(try await service.metadata(of: first) == metadata)
-        #expect(try await service.transactions(of: from.id).map(\.category) == ["Salary"])
+        #expect(try await service.metadata(ofAccount: from.id, since: nil) == [metadata])
         await #expect(throws: APIError(status: 400, message: "category must be at most 50 characters")) {
             try await service.setMetadata(of: first, category: String(repeating: "a", count: 51), note: "")
         }
@@ -49,13 +49,13 @@ struct LiveServerTests {
             await payment.send(.transfer(amountMinor: amount, from: from.id, to: to.id))
             guard case .done = payment.state else { Issue.record("Not paid: \(payment.state)"); return }
         }
-        try await waitUntil { model.account.balance.balanceMinor == 600 }
-        #expect(model.transactions.map(\.amountMinor) == [300, 200, 100])
-        #expect(try await service.account(from.id).balance.balanceMinor == 400)
+        try await waitUntil { model.account.balance.amountMinor == 600 }
+        #expect(model.transactions.map(\.amount.amountMinor) == [300, 200, 100])
+        #expect(try await service.account(from.id).balance.amountMinor == 400)
 
         // As if saved on another device.
         _ = try await service.setMetadata(of: model.transactions[1], category: "Gift", note: "")
-        try await waitUntil { model.transactions[1].category == "Gift" }
+        try await waitUntil { model.metadata[model.transactions[1].id]?.category == "Gift" }
 
         // Saved while disconnected.
         following.cancel()
@@ -63,7 +63,7 @@ struct LiveServerTests {
         _ = try await service.setMetadata(of: model.transactions[2], category: "Missed", note: "")
         let returning = Task { await model.follow(retryDelay: .milliseconds(100)) }
         defer { returning.cancel() }
-        try await waitUntil { model.transactions[2].category == "Missed" }
+        try await waitUntil { model.metadata[model.transactions[2].id]?.category == "Missed" }
 
         let history = AccountModel(account: to, service: service, storage: memoryStorage(), pageSize: 2)
         let loading = Task { await history.follow() }

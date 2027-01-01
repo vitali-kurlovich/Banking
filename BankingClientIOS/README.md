@@ -28,8 +28,8 @@ read offline. The server's answers replace this copy, and it is erased when the 
 The API client is generated on every build from the server's `openapi.yaml`, which `BankingAPI` links to. A change there
 that the app does not handle is a compile error.
 
-`Docs/banking-api.puml` and `Docs/banking-kit.puml` are [PlantUML](https://plantuml.com) diagrams of the two packages.
-Update them when a package's types change. To see them, run `plantuml -tsvg Docs/*.puml` (`brew install plantuml`).
+`Docs/banking-api.puml` and `Docs/banking-kit.puml` are [PlantUML](https://plantuml.com) diagrams of the two packages,
+and `Docs/client.puml` shows both together. Update them when a package's types change. To see them, run `plantuml -tsvg Docs/*.puml` (`brew install plantuml`).
 
 ## Tests
 

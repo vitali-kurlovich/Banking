@@ -76,24 +76,24 @@ struct APIHandler: APIProtocol {
 
     func createDeposit(_ input: Operations.CreateDeposit.Input) async throws -> Operations.CreateDeposit.Output {
         let body = switch input.body { case .json(let body): body }
-        _ = try await ownAccount(input.path.id)
+        let account = try await ownAccount(input.path.id)
         let key = try PaymentKey(input.headers.idempotencyKey, user: APIAuth.require().user)
         let payment = try await ledger.deposit(body.amountMinor, to: input.path.id, key: key)
         return .created(.init(
             headers: .init(idempotencyReplayed: payment.isRepeat),
-            body: .json(try await response(payment.transaction))
+            body: .json(try .init(payment.transaction, in: account))
         ))
     }
 
     func createTransfer(_ input: Operations.CreateTransfer.Input) async throws -> Operations.CreateTransfer.Output {
         let body = switch input.body { case .json(let body): body }
-        _ = try await ownAccount(body.fromAccountId)
+        let account = try await ownAccount(body.fromAccountId)
         let key = try PaymentKey(input.headers.idempotencyKey, user: APIAuth.require().user)
         let payment = try await ledger.transfer(
             body.amountMinor, from: body.fromAccountId, to: body.toAccountId, key: key)
         return .created(.init(
             headers: .init(idempotencyReplayed: payment.isRepeat),
-            body: .json(try await response(payment.transaction))
+            body: .json(try .init(payment.transaction, in: account))
         ))
     }
 
@@ -104,9 +104,9 @@ struct APIHandler: APIProtocol {
         guard (1...100).contains(limit) else {
             throw HTTPError(.badRequest, message: "limit must be between 1 and 100")
         }
-        _ = try await ownAccount(input.path.id)
+        let account = try await ownAccount(input.path.id)
         let history = try await ledger.history(of: input.path.id, limit: limit, before: input.query.before)
-        return .ok(.init(body: .json(try await Components.Schemas.Transaction.list(history, on: fluent.db()))))
+        return .ok(.init(body: .json(try history.map { try .init($0, in: account) })))
     }
 
     func listTransactionMetadata(
@@ -164,12 +164,6 @@ struct APIHandler: APIProtocol {
         return account
     }
 
-    /// A repeated payment returns the original transaction, which may have a category and note by now.
-    private func response(_ transaction: AccountTransaction) async throws -> Components.Schemas.Transaction {
-        let metadata = try await TransactionMetadata.find(transactionID: transaction.requireID(), on: fluent.db())
-        return try .init(transaction, metadata: metadata)
-    }
-
     /// Checks that the account is the user's and that the transaction belongs to it.
     private func ownTransaction(_ id: Int, in accountID: UUID) async throws -> AccountTransaction {
         _ = try await ownAccount(accountID)
@@ -215,30 +209,24 @@ extension Components.Schemas.Account {
         self.init(
             id: try account.requireID(),
             owner: account.owner,
-            balance: .init(balanceMinor: account.balanceMinor, currency: account.currency),
+            balance: .init(amountMinor: account.balanceMinor, currency: account.currency),
             createdAt: try required(account.createdAt, "accounts.created_at")
         )
     }
 }
 
 extension Components.Schemas.Transaction {
-    static func list(_ transactions: [AccountTransaction], on db: any Database) async throws -> [Self] {
-        let metadata = try await TransactionMetadata.find(for: transactions, on: db)
-        return try transactions.map { try .init($0, metadata: metadata[$0.requireID()]) }
-    }
-
-    init(_ transaction: AccountTransaction, metadata: TransactionMetadata?) throws {
+    /// Transactions are in the currency of their account, which never changes.
+    init(_ transaction: AccountTransaction, in account: App.Account) throws {
         self.init(
             id: try transaction.requireID(),
             accountId: transaction.accountID,
             kind: .init(transaction.kind),
-            amountMinor: transaction.amountMinor,
-            balanceAfterMinor: transaction.balanceAfterMinor,
+            amount: .init(amountMinor: transaction.amountMinor, currency: account.currency),
+            balanceAfter: .init(amountMinor: transaction.balanceAfterMinor, currency: account.currency),
             transferId: transaction.transferID,
             counterpartyId: transaction.counterpartyID,
-            createdAt: try required(transaction.createdAt, "transactions.created_at"),
-            category: metadata?.category.nilIfEmpty,
-            note: metadata?.note.nilIfEmpty
+            createdAt: try required(transaction.createdAt, "transactions.created_at")
         )
     }
 }
