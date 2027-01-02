@@ -61,6 +61,10 @@ package "Web pages" as Web {
   }
 }
 
+struct "ResponseDelayMiddleware\n<size:11>for every request, only with --response-delay" as ResponseDelayMiddleware {
+  delay : Duration
+}
+
 struct "AppRequestContext\n<size:11>for every request" as AppRequestContext {
   user : CurrentUser?
   requireUser() : CurrentUser

@@ -78,6 +78,17 @@ curl -X POST localhost:8080/api/accounts/$ID/mock-transactions -H "Authorization
 Each request makes up to 100. Transfers go only between your own accounts with the same currency, so with one account
 there are only deposits. They are ordinary transactions and cannot be removed, so use a separate database.
 
+## Slow responses
+
+To see how a client behaves on a slow connection, hold back every response by up to 60 seconds:
+
+```sh
+swift run App --response-delay 1.5
+```
+
+Requests are still handled at once, so a payment is made even if the client stops waiting for the answer. Live streams
+start late, but their events are not delayed.
+
 ## Live updates
 
 `/api/accounts/:id/events` sends server-sent events: `balance` on connecting, then `transaction` and `balance` after
