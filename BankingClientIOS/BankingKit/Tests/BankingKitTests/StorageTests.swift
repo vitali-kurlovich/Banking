@@ -10,9 +10,9 @@ import Testing
 @MainActor
 struct StorageTests {
     private let anna = Account(
-        id: accountID, owner: "Anna", balance: .init(amountMinor: 5, currency: "USD"), createdAt: .distantPast)
+        id: accountID, owner: "Anna", currency: "USD", createdAt: .distantPast)
     private let ben = Account(
-        id: UUID(), owner: "Ben", balance: .init(amountMinor: 7, currency: "EUR"), createdAt: .distantPast)
+        id: UUID(), owner: "Ben", currency: "EUR", createdAt: .distantPast)
 
     private func metadata(_ id: Int, _ category: String, _ note: String = "") -> TransactionMetadata {
         TransactionMetadata(
@@ -26,49 +26,46 @@ struct StorageTests {
     }
 
     @Test func survivesARestart() throws {
-        try withDirectory { directory in
-            var transfer = try transaction(id: 2, amount: -100)
-            transfer.kind = .transferOut
-            transfer.transferId = UUID()
-            transfer.counterpartyId = ben.id
-            let deposit = try transaction(id: 1)
+        try withDirectory { directory throws in
             let gift = metadata(2, "Gift", "For Ben")
 
             let storage = BankingStorage(container: BankingStorage.container(directory: directory))
             // The dates are equal, so only the saved position keeps the order.
             storage.replaceAccounts(with: [ben, anna])
-            storage.save([deposit, transfer])
             storage.save([gift], of: accountID)
 
             let reopened = BankingStorage(container: BankingStorage.container(directory: directory))
             #expect(reopened.accounts() == [ben, anna])
-            #expect(reopened.transactions(of: accountID) == [transfer, deposit])
-            #expect(reopened.transactions(of: ben.id).isEmpty)
             #expect(reopened.metadata(of: accountID) == [2: gift])
             #expect(reopened.metadata(of: ben.id).isEmpty)
             #expect(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
         }
     }
 
-    /// Categories and notes used to be saved in the transactions.
-    @Test func fileOfThePreviousVersionIsKept() throws {
+    /// Transactions used to be saved, with their categories and notes, and every account had a balance.
+    @Test func fileOfThePreviousVersionIsKeptWithoutTransactions() throws {
         try withDirectory { directory in
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             do {
                 let container = try ModelContainer(
-                    for: StoredAccount.self, PreviousVersion.StoredTransaction.self,
+                    for: PreviousVersion.StoredAccount.self, PreviousVersion.StoredTransaction.self,
                     configurations: ModelConfiguration(
                         url: directory.appending(path: "bank.store"), cloudKitDatabase: .none))
                 let context = ModelContext(container)
-                context.insert(StoredAccount(anna, position: 0))
+                context.insert(PreviousVersion.StoredAccount(anna, balanceMinor: 5))
                 context.insert(PreviousVersion.StoredTransaction(id: 1, accountID: accountID))
                 try context.save()
             }
             let storage = BankingStorage(container: BankingStorage.container(directory: directory))
             #expect(storage.accounts() == [anna])
-            #expect(storage.transactions(of: accountID).map(\.id) == [1])
+            #expect(storage.balances() == [accountID: Amount(amountMinor: 5, currency: "USD")])
             storage.save([metadata(1, "Food")], of: accountID)
             #expect(storage.metadata(of: accountID) == [1: metadata(1, "Food")])
+            for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+                let data = try Data(contentsOf: file)
+                #expect(data.range(of: Data("ZSTOREDTRANSACTION".utf8)) == nil, "table: \(file.lastPathComponent)")
+                #expect(data.range(of: Data("Lunch".utf8)) == nil, "row: \(file.lastPathComponent)")
+            }
         }
     }
 
@@ -85,20 +82,19 @@ struct StorageTests {
     @Test func serverAnswersReplaceWhatIsSaved() throws {
         let storage = memoryStorage()
         storage.replaceAccounts(with: [anna, ben])
-        storage.save([try transaction(id: 1), try transaction(id: 2)])
-
-        storage.replaceTransactions(of: accountID, with: [try transaction(id: 3), try transaction(id: 2)])
-        #expect(storage.transactions(of: accountID).map(\.id) == [3, 2])
-
         storage.save([metadata(2, "Food"), metadata(3, "Gift")], of: accountID)
         storage.save([metadata(2, "Travel", "Train")], of: accountID)
         #expect(storage.metadata(of: accountID) == [2: metadata(2, "Travel", "Train"), 3: metadata(3, "Gift")])
 
-        storage.setBalance(99, of: accountID)
-        #expect(storage.accounts().map(\.balance.amountMinor) == [99, 7])
+        #expect(storage.balances().isEmpty)
+        let balance = Amount(amountMinor: 99, currency: "USD")
+        storage.save([AccountBalance(accountId: accountID, amount: balance, updateDate: .distantPast)])
+        // Accounts come without balances, so the saved ones stay.
+        storage.replaceAccounts(with: [anna, ben])
+        #expect(storage.balances() == [accountID: balance])
         storage.replaceAccounts(with: [ben])
+        #expect(storage.balances().isEmpty)
         #expect(storage.accounts() == [ben])
-        #expect(storage.transactions(of: accountID).isEmpty)
         #expect(storage.metadata(of: accountID).isEmpty)
     }
 
@@ -106,17 +102,14 @@ struct StorageTests {
         let container = BankingStorage.inMemoryContainer()
         let old = BankingStorage(container: container)
         old.replaceAccounts(with: [anna])
-        old.save([try transaction(id: 1)])
         old.save([metadata(1, "Food")], of: accountID)
         old.erase()
         // An answer that was still on its way at sign-out.
         old.replaceAccounts(with: [anna])
-        old.save([try transaction(id: 1)])
         old.save([metadata(1, "Food")], of: accountID)
 
         let next = BankingStorage(container: container)
         #expect(next.accounts().isEmpty)
-        #expect(next.transactions(of: accountID).isEmpty)
         #expect(next.metadata(of: accountID).isEmpty)
     }
 
@@ -146,13 +139,14 @@ struct StorageTests {
     func savedDataIsShownOffline() async throws {
         let isOffline = Mutex(false)
         let account = """
-            {"id":"\(accountID)","owner":"Anna","balance":{"amountMinor":100,"currency":"USD"},"createdAt":"2026-01-01T00:00:00Z"}
+            {"id":"\(accountID)","owner":"Anna","currency":"USD","createdAt":"2026-01-01T00:00:00Z"}
             """
         let server = FakeServer { request in
             if isOffline.withLock({ $0 }) { throw URLError(.notConnectedToInternet) }
             let path = request.path ?? ""
             if path == "/api/login" { return (200, tokensJSON("t")) }
             if path == "/api/accounts" { return (200, "[\(account)]") }
+            if path == "/api/accounts/balances" { return (200, "[\(balanceJSON(100))]") }
             if path.hasSuffix("/metadata") { return (200, "[]") }
             if path.hasSuffix("/events") {
                 return (200, """
@@ -162,7 +156,7 @@ struct StorageTests {
 
                     id: 2
                     event: balance
-                    data: {"amountMinor":150,"currency":"USD"}
+                    data: \(balanceJSON(150))
 
 
                     """)
@@ -175,16 +169,17 @@ struct StorageTests {
 
         let accounts = AccountsModel(service: service, storage: storage)
         await accounts.load()
+        #expect(accounts.balances[accountID]?.amountMinor == 100)
         let model = AccountModel(account: try #require(accounts.accounts?.first), service: service, storage: storage)
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
-        while model.account.balance.amountMinor != 150 { try await Task.sleep(for: .milliseconds(5)) }
+        while model.balance?.amountMinor != 150 { try await Task.sleep(for: .milliseconds(5)) }
         following.cancel()
         await following.value
 
         isOffline.withLock { $0 = true }
         let offlineAccounts = AccountsModel(service: service, storage: storage)
         await offlineAccounts.load()
-        #expect(offlineAccounts.accounts?.map(\.balance.amountMinor) == [150])
+        #expect(offlineAccounts.balances.mapValues(\.amountMinor) == [accountID: 150])
         #expect(offlineAccounts.problem != nil)
 
         let offline = AccountModel(
@@ -192,13 +187,33 @@ struct StorageTests {
         let retrying = Task { await offline.follow(retryDelay: .milliseconds(20)) }
         defer { retrying.cancel() }
         while offline.problem == nil { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(offline.transactions.map(\.id) == [2, 1])
+        #expect(offline.transactions.isEmpty)
         #expect(!offline.hasLoaded)
         #expect(!offline.isLive)
     }
 }
 
 private enum PreviousVersion {
+    @Model
+    final class StoredAccount {
+        #Unique<StoredAccount>([\.id])
+        var id: UUID
+        var owner: String
+        var currency: String
+        var balanceMinor: Int64
+        var createdAt: Date
+        var position: Int
+
+        init(_ account: Account, balanceMinor: Int64) {
+            id = account.id
+            owner = account.owner
+            currency = account.currency
+            self.balanceMinor = balanceMinor
+            createdAt = account.createdAt
+            position = 0
+        }
+    }
+
     @Model
     final class StoredTransaction {
         #Unique<StoredTransaction>([\.id])

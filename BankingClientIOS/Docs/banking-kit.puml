@@ -22,12 +22,14 @@ package "App (screens)" as App {
 package "BankingKit" as Kit {
   class AccountsModel <<@Observable>> {
     + accounts : [Account]?
+    + balances : [UUID: Amount]
     + problem : String?
     + load()
     + add(Account)
   }
   class AccountModel <<@Observable>> {
     + account : Account
+    + balance : Amount?
     + transactions : [Transaction]
     + metadata : [Int: TransactionMetadata]
     + hasLoaded : Bool
@@ -74,36 +76,24 @@ package "BankingKit" as Kit {
   }
 
   package "SwiftData" as Storage {
-    class "BankingStorage\n<size:11>a copy of what the server sent, and the only\n<size:11>accounts and history on disk" as BankingStorage {
+    class "BankingStorage\n<size:11>a copy of what the server sent, and the only\n<size:11>data about accounts on disk. Transactions\n<size:11>are not saved" as BankingStorage {
       + init(container: ModelContainer)
       + {static} container(serverURL: URL) : ModelContainer
       + erase()
       ~ accounts() : [Account]
-      ~ transactions(of: id) : [Transaction]
       ~ replaceAccounts(with: [Account])
-      ~ setBalance(balanceMinor, of: id)
-      ~ replaceTransactions(of: id, with: [Transaction])
+      ~ balances() : [UUID: Amount]
+      ~ save([AccountBalance])
       ~ metadata(of: id) : [Int: TransactionMetadata]
-      ~ save([Transaction])
       ~ save([TransactionMetadata], of: id)
     }
     class StoredAccount <<@Model>> {
       ~ id : UUID {unique}
       ~ owner : String
       ~ currency : String
-      ~ balanceMinor : Int64
+      ~ balanceMinor : Int64?
       ~ createdAt : Date
       ~ position : Int
-    }
-    class StoredTransaction <<@Model>> {
-      ~ id : Int {unique}
-      ~ accountID : UUID
-      ~ kind : String
-      ~ amountMinor : Int64
-      ~ balanceAfterMinor : Int64
-      ~ transferID : UUID?
-      ~ counterpartyID : UUID?
-      ~ createdAt : Date
     }
     class StoredMetadata <<@Model>> {
       ~ transactionID : Int {unique}
@@ -137,10 +127,8 @@ PaymentModel +-- PaymentState
 AccountsModel --> BankingStorage
 AccountModel --> BankingStorage
 BankingStorage --> StoredAccount
-BankingStorage --> StoredTransaction
 BankingStorage --> StoredMetadata
-StoredAccount "1" .. "0..*" StoredTransaction : accountID
-StoredTransaction "1" .. "0..1" StoredMetadata : transactionID
+StoredAccount "1" .. "0..*" StoredMetadata : accountID
 
 AccountsModel --> BankingServiceQueries
 AccountModel --> BankingServiceQueries

@@ -25,9 +25,9 @@ struct Ledger: Sendable {
 
     func deposit(_ amount: Int64, to accountID: UUID, key: PaymentKey) async throws -> Payment {
         try validate(amount)
-        let payment = try await fluent.db().transaction { db in
+        let (payment, userID) = try await fluent.db().transaction { db -> (Payment, UUID?) in
             if let original = try await key.reserve(for: "deposit \(amount) to \(accountID)", on: db) {
-                return Payment(transaction: original, isRepeat: true)
+                return (Payment(transaction: original, isRepeat: true), nil)
             }
             let account = try await credit(amount, to: accountID, currency: nil, on: db)
             let transaction = AccountTransaction(
@@ -38,9 +38,9 @@ struct Ledger: Sendable {
             )
             try await transaction.create(on: db)
             try await key.complete(with: transaction, on: db)
-            return Payment(transaction: transaction, isRepeat: false)
+            return (Payment(transaction: transaction, isRepeat: false), account.user_id)
         }
-        if !payment.isRepeat { changes.notify(accountID) }
+        if !payment.isRepeat { changes.notify(accountID, userID) }
         return payment
     }
 
@@ -55,10 +55,11 @@ struct Ledger: Sendable {
         guard senderID != recipientID else {
             throw HTTPError(.badRequest, message: "Cannot transfer to the same account")
         }
-        let payment = try await fluent.db().transaction { db in
+        let (payment, senderUserID, recipientUserID) = try await fluent.db().transaction {
+            db -> (Payment, UUID?, UUID?) in
             let request = "transfer \(amount) from \(senderID) to \(recipientID)"
             if let original = try await key.reserve(for: request, on: db) {
-                return Payment(transaction: original, isRepeat: true)
+                return (Payment(transaction: original, isRepeat: true), nil, nil)
             }
             let sender = try await debit(amount, from: senderID, on: db)
             let recipient = try await credit(amount, to: recipientID, currency: sender.currency, on: db)
@@ -82,9 +83,9 @@ struct Ledger: Sendable {
             try await outgoing.create(on: db)
             try await incoming.create(on: db)
             try await key.complete(with: outgoing, on: db)
-            return Payment(transaction: outgoing, isRepeat: false)
+            return (Payment(transaction: outgoing, isRepeat: false), sender.user_id, recipient.user_id)
         }
-        if !payment.isRepeat { changes.notify(senderID, recipientID) }
+        if !payment.isRepeat { changes.notify(senderID, recipientID, senderUserID, recipientUserID) }
         return payment
     }
 
@@ -105,14 +106,15 @@ struct Ledger: Sendable {
     private struct UpdatedAccount: Decodable {
         let balance_minor: Int64
         let currency: String
+        let user_id: UUID?
     }
 
     private func debit(_ amount: Int64, from id: UUID, on db: any Database) async throws -> UpdatedAccount {
         let updated = try await db.sql().raw(
             """
-            UPDATE accounts SET balance_minor = balance_minor - \(bind: amount)
+            UPDATE accounts SET balance_minor = balance_minor - \(bind: amount), balance_update_date = \(bind: Date())
             WHERE id = \(bind: id) AND balance_minor >= \(bind: amount)
-            RETURNING balance_minor, currency
+            RETURNING balance_minor, currency, user_id
             """
         ).first(decoding: UpdatedAccount.self)
         if let updated { return updated }
@@ -130,9 +132,9 @@ struct Ledger: Sendable {
     ) async throws -> UpdatedAccount {
         let updated = try await db.sql().raw(
             """
-            UPDATE accounts SET balance_minor = balance_minor + \(bind: amount)
+            UPDATE accounts SET balance_minor = balance_minor + \(bind: amount), balance_update_date = \(bind: Date())
             WHERE id = \(bind: id) AND balance_minor <= \(bind: Self.maxBalanceMinor - amount)
-            RETURNING balance_minor, currency
+            RETURNING balance_minor, currency, user_id
             """
         ).first(decoding: UpdatedAccount.self)
         guard let updated else {

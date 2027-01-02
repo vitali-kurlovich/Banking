@@ -5,11 +5,13 @@ package "Service Layer" as Service {
   interface "OpenAPI" as OpenAPI
 
   component "Transactions API" as Transactions
+  component "Accounts API" as Accounts
   component "Balance API" as Balance
   component "Transactions Metadata API" as Metadata
   component "Streaming Events API" as Events
 
   [Transactions] ..>  OpenAPI : use
+  [Accounts] ..>  OpenAPI : use
   [Balance] ..>  OpenAPI : use
   [Metadata] ..>  OpenAPI : use
   [Events]  ..>  OpenAPI : use 

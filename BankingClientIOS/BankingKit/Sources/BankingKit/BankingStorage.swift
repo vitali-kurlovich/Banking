@@ -9,7 +9,8 @@ final class StoredAccount {
     var id: UUID
     var owner: String
     var currency: String
-    var balanceMinor: Int64
+    /// Nil until it is known.
+    var balanceMinor: Int64?
     var createdAt: Date
     /// The place in the server's list.
     var position: Int
@@ -17,49 +18,17 @@ final class StoredAccount {
     init(_ account: Account, position: Int) {
         id = account.id
         owner = account.owner
-        currency = account.balance.currency
-        balanceMinor = account.balance.amountMinor
+        currency = account.currency
         createdAt = account.createdAt
         self.position = position
     }
 
     var account: Account {
-        Account(
-            id: id, owner: owner, balance: .init(amountMinor: balanceMinor, currency: currency), createdAt: createdAt)
-    }
-}
-
-@Model
-final class StoredTransaction {
-    #Unique<StoredTransaction>([\.id])
-    #Index<StoredTransaction>([\.accountID, \.id])
-    var id: Int
-    var accountID: UUID
-    var kind: String
-    var amountMinor: Int64
-    var balanceAfterMinor: Int64
-    var transferID: UUID?
-    var counterpartyID: UUID?
-    var createdAt: Date
-
-    init(_ transaction: Transaction) {
-        id = transaction.id
-        accountID = transaction.accountId
-        kind = transaction.kind.rawValue
-        amountMinor = transaction.amount.amountMinor
-        balanceAfterMinor = transaction.balanceAfter.amountMinor
-        transferID = transaction.transferId
-        counterpartyID = transaction.counterpartyId
-        createdAt = transaction.createdAt
+        Account(id: id, owner: owner, currency: currency, createdAt: createdAt)
     }
 
-    /// Nil if the kind was saved by a version of the app that knew more kinds.
-    func transaction(currency: String) -> Transaction? {
-        guard let kind = Components.Schemas.TransactionKind(rawValue: kind) else { return nil }
-        return Transaction(
-            id: id, accountId: accountID, kind: kind, amount: .init(amountMinor: amountMinor, currency: currency),
-            balanceAfter: .init(amountMinor: balanceAfterMinor, currency: currency),
-            transferId: transferID, counterpartyId: counterpartyID, createdAt: createdAt)
+    var balance: Amount? {
+        balanceMinor.map { Amount(amountMinor: $0, currency: currency) }
     }
 }
 
@@ -87,7 +56,8 @@ final class StoredMetadata {
     }
 }
 
-/// A copy of the signed-in user's accounts and history on this device, to show before the server answers.
+/// A copy of the signed-in user's accounts, balances, categories and notes on this device, to show before the server
+/// answers. Transactions are not saved.
 ///
 /// The server is always right: whatever it sends replaces what is here. Losing the copy does no harm, so failures to
 /// save are ignored. Use a new instance for each sign-in, and `erase()` it when the session ends.
@@ -118,7 +88,7 @@ public final class BankingStorage {
     static func inMemoryContainer() -> ModelContainer {
         do {
             return try ModelContainer(
-                for: StoredAccount.self, StoredTransaction.self, StoredMetadata.self,
+                for: StoredAccount.self, StoredMetadata.self,
                 configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         } catch {
             fatalError("The storage models are invalid: \(error)")
@@ -133,7 +103,7 @@ public final class BankingStorage {
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
         return try ModelContainer(
-            for: StoredAccount.self, StoredTransaction.self, StoredMetadata.self,
+            for: StoredAccount.self, StoredMetadata.self,
             configurations: ModelConfiguration(url: directory.appending(path: "bank.store"), cloudKitDatabase: .none))
     }
 
@@ -144,59 +114,45 @@ public final class BankingStorage {
         fetch(FetchDescriptor<StoredAccount>(sortBy: [SortDescriptor(\.position)])).map(\.account)
     }
 
-    /// Newest first, without gaps. Empty if the account is not saved, because its currency is needed.
-    func transactions(of id: UUID) -> [Transaction] {
-        guard let currency = storedAccount(id)?.currency else { return [] }
-        return fetch(stored(of: id)).compactMap { $0.transaction(currency: currency) }
+    /// By account id. Those that were never loaded are missing.
+    func balances() -> [UUID: Amount] {
+        Dictionary(uniqueKeysWithValues: fetch(FetchDescriptor<StoredAccount>()).compactMap { account in
+            account.balance.map { (account.id, $0) }
+        })
     }
 
-    /// By transaction id. Can include transactions that are not saved.
+    /// By transaction id.
     func metadata(of id: UUID) -> [Int: TransactionMetadata] {
         Dictionary(uniqueKeysWithValues: fetch(storedMetadata(of: id)).map { ($0.transactionID, $0.metadata) })
     }
 
     // MARK: - Writing
 
-    /// Replaces the list of accounts, and removes the history of those that are gone.
+    /// Replaces the list of accounts but keeps their balances, and removes the metadata of those that are gone.
     func replaceAccounts(with accounts: [Account]) {
         change {
             var old = Dictionary(uniqueKeysWithValues: fetch(FetchDescriptor<StoredAccount>()).map { ($0.id, $0) })
             for (position, account) in accounts.enumerated() {
                 if let stored = old.removeValue(forKey: account.id) {
                     stored.owner = account.owner
-                    stored.currency = account.balance.currency
-                    stored.balanceMinor = account.balance.amountMinor
+                    stored.currency = account.currency
                     stored.position = position
                 } else {
                     context.insert(StoredAccount(account, position: position))
                 }
             }
             for account in old.values {
-                fetch(stored(of: account.id)).forEach(context.delete)
                 fetch(storedMetadata(of: account.id)).forEach(context.delete)
                 context.delete(account)
             }
         }
     }
 
-    func setBalance(_ balanceMinor: Int64, of id: UUID) {
+    /// Skips accounts that are not saved.
+    func save(_ balances: [AccountBalance]) {
         change {
-            storedAccount(id)?.balanceMinor = balanceMinor
+            for balance in balances { storedAccount(balance.accountId)?.balanceMinor = balance.amount.amountMinor }
         }
-    }
-
-    /// Replaces an account's history with its newest page, because there could be a gap between it and older ones.
-    func replaceTransactions(of id: UUID, with page: [Transaction]) {
-        change {
-            let ids = Set(page.map(\.id))
-            for old in fetch(stored(of: id)) where !ids.contains(old.id) { context.delete(old) }
-            insert(page)
-        }
-    }
-
-    /// Adds transactions next to those already saved.
-    func save(_ transactions: [Transaction]) {
-        change { insert(transactions) }
     }
 
     /// Adds or replaces metadata of one account's transactions.
@@ -219,7 +175,6 @@ public final class BankingStorage {
     public func erase() {
         change {
             fetch(FetchDescriptor<StoredMetadata>()).forEach(context.delete)
-            fetch(FetchDescriptor<StoredTransaction>()).forEach(context.delete)
             fetch(FetchDescriptor<StoredAccount>()).forEach(context.delete)
         }
         isErased = true
@@ -239,22 +194,8 @@ public final class BankingStorage {
         sqlite3_exec(database, "VACUUM; PRAGMA wal_checkpoint(TRUNCATE)", nil, nil, nil)
     }
 
-    /// Skips those already saved, because transactions never change.
-    private func insert(_ transactions: [Transaction]) {
-        let ids = transactions.map(\.id)
-        let saved = Set(
-            fetch(FetchDescriptor<StoredTransaction>(predicate: #Predicate { ids.contains($0.id) })).map(\.id))
-        for transaction in transactions where !saved.contains(transaction.id) {
-            context.insert(StoredTransaction(transaction))
-        }
-    }
-
     private func storedAccount(_ id: UUID) -> StoredAccount? {
         fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == id })).first
-    }
-
-    private func stored(of id: UUID) -> FetchDescriptor<StoredTransaction> {
-        FetchDescriptor(predicate: #Predicate { $0.accountID == id }, sortBy: [SortDescriptor(\.id, order: .reverse)])
     }
 
     private func storedMetadata(of id: UUID) -> FetchDescriptor<StoredMetadata> {

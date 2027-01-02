@@ -25,7 +25,10 @@ swift test
 | POST   | `/api/logout`                    | Cancels both tokens               |
 | GET    | `/api/accounts`                  | Your accounts                     |
 | POST   | `/api/accounts`                  | Creates an account                |
+| GET    | `/api/accounts/balances`         | Balances of your accounts         |
+| GET    | `/api/accounts/events`           | Live list of accounts and balances |
 | GET    | `/api/accounts/:id`              | One account                       |
+| GET    | `/api/accounts/:id/balance`      | Balance of one account            |
 | POST   | `/api/accounts/:id/deposits`     | Adds money to an account          |
 | POST   | `/api/transfers`                 | Moves money between two accounts  |
 | GET    | `/api/accounts/:id/transactions` | Account history, newest first     |
@@ -71,7 +74,15 @@ update itself.
 curl -N localhost:8080/api/accounts/$ID/events -H "Authorization: Bearer $TOKEN"
 ```
 
-Event ids are transaction ids. After a lost connection, send the last one as `Last-Event-ID` or `?after=` to receive
+`/api/accounts/events` covers all your accounts. On connecting it sends an `account` and a `balance` event for each one.
+After that it sends both for a new account, and only `balance` when it changes. Its events have no ids, because each
+connection starts with everything.
+
+```sh
+curl -N localhost:8080/api/accounts/events -H "Authorization: Bearer $TOKEN"
+```
+
+In the stream of one account, event ids are transaction ids. After a lost connection, send the last one as `Last-Event-ID` or `?after=` to receive
 the transactions that were missed. Missed `metadata` events are not sent again, so after the first event of each
 connection get what was saved since your latest `updateDate` from `/api/accounts/:id/metadata?lastUpdate=`. Streams end when the token expires or the user signs out. If you put a proxy in front of the
 server, turn off response buffering for these paths.

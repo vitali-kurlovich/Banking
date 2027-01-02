@@ -26,6 +26,8 @@ package "Service" as ServicePackage {
     .. Accounts ..
     + accounts() : [Account]
     + account(id) : Account
+    + balances() : [AccountBalance]
+    + balance(of: id) : AccountBalance
     .. Transactions ..
     + transactions(of: id, before, limit) : [Transaction]
     + metadata(ofAccount: id, since: Date?) : [TransactionMetadata]
@@ -84,8 +86,13 @@ package "API types" as Types {
   struct Account <<generated>> {
     + id : UUID
     + owner : String
-    + balance : Amount
+    + currency : String
     + createdAt : Date
+  }
+  struct AccountBalance <<generated>> {
+    + accountId : UUID
+    + amount : Amount
+    + updateDate : Date
   }
   struct Transaction <<generated>> {
     + id : Int
@@ -115,7 +122,7 @@ package "API types" as Types {
   }
   enum AccountEvent {
     transaction(Transaction)
-    balance(Amount)
+    balance(AccountBalance)
     metadata(TransactionMetadata)
   }
   enum Payment {
@@ -155,13 +162,14 @@ SessionManager ..> SignedOutError : throws
 BankingServiceQueries ..> AccountEvent : streams
 BankingServiceCommands ..> Payment : sends
 AccountEvent --> Transaction
-AccountEvent --> Amount
+AccountEvent --> AccountBalance
 Transaction --> TransactionKind
 Transaction --> Amount
 AccountEvent --> TransactionMetadata
 BankingServiceQueries ..> Account
 BankingServiceCommands ..> Account
-Account --> Amount
+AccountBalance --> Amount
+BankingServiceQueries ..> AccountBalance
 
 Spec ..> Client : generates on every build
 

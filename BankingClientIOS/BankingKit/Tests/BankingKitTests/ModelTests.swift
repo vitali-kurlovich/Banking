@@ -83,7 +83,7 @@ struct ModelTests {
             let path = request.path ?? ""
             if path == "/api/login" { return (200, tokensJSON("t")) }
             if path.hasSuffix("/events") {
-                let balance = "id: 2\nevent: balance\ndata: {\"amountMinor\":200,\"currency\":\"USD\"}\n\n"
+                let balance = "id: 2\nevent: balance\ndata: \(balanceJSON(200))\n\n"
                 return (200, balance + (queries.withLock { $0.count } == 1 ? event : ""))
             }
             if path.contains("/metadata") {
@@ -97,7 +97,7 @@ struct ModelTests {
         let service = server.service()
         try await service.signIn(email: "a@b.c", password: "password")
         let account = Account(
-            id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
+            id: accountID, owner: "Anna", currency: "USD", createdAt: .now)
         let storage = memoryStorage()
         storage.replaceAccounts(with: [account])
         let model = AccountModel(account: account, service: service, storage: storage)
@@ -112,7 +112,6 @@ struct ModelTests {
 
         #expect(model.metadata.mapValues(\.category) == [1: "", 2: "Event"])
         #expect(storage.metadata(of: accountID) == model.metadata)
-        #expect(storage.transactions(of: accountID) == model.transactions)
         let path = "/api/accounts/\(accountID)/metadata"
         #expect(queries.withLock { Array($0.prefix(4)) } == [
             path, "\(path)?lastUpdate=2026-01-01T00:00:02Z", "\(path)?lastUpdate=2026-01-01T00:00:03Z",
@@ -139,7 +138,7 @@ struct ModelTests {
         let service = server.service()
         try await service.signIn(email: "a@b.c", password: "password")
         let account = Account(
-            id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
+            id: accountID, owner: "Anna", currency: "USD", createdAt: .now)
         let model = AccountModel(account: account, service: service, storage: memoryStorage())
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
         defer { following.cancel() }
@@ -156,13 +155,14 @@ struct ModelTests {
         decoder.dateDecodingStrategy = .iso8601
         let transaction = try decoder.decode(Transaction.self, from: Data(transactionJSON(id: 7).utf8))
         let account = Account(
-            id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
+            id: accountID, owner: "Anna", currency: "USD", createdAt: .now)
         let model = AccountModel(account: account, service: FakeServer { _ in (500, "") }.service(), storage: memoryStorage())
         model.apply(.transaction(transaction))
         model.apply(.transaction(transaction))
-        model.apply(.balance(.init(amountMinor: 100, currency: "USD")))
+        let balance = Amount(amountMinor: 100, currency: "USD")
+        model.apply(.balance(.init(accountId: accountID, amount: balance, updateDate: .now)))
         #expect(model.transactions.map(\.id) == [7])
-        #expect(model.account.balance.amountMinor == 100)
+        #expect(model.balance == balance)
 
         model.apply(.metadata(.init(transactionId: 7, accountId: accountID, category: "Food", note: "")))
         model.apply(TransactionMetadata(transactionId: 8, accountId: accountID, category: "Other", note: ""))

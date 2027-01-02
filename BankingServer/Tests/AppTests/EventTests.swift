@@ -62,23 +62,23 @@ import Testing
             var bens = setup.events(ben).makeAsyncIterator()
 
             let first = try text(try await annas.next())
-            #expect(first.contains("event: balance\ndata: {\"amountMinor\":0,\"currency\":\"USD\"}\n\n"))
+            #expect(first.contains("event: balance\ndata: {\"accountId\":\"\(anna)\",\"amount\":{\"amountMinor\":0,\"currency\":\"USD\"},\"updateDate\":\""))
             #expect(!first.contains("event: transaction"))
             _ = try await bens.next()
 
             _ = try await setup.ledger.deposit(1000, to: anna)
             let deposit = try text(try await annas.next())
             #expect(deposit.contains("event: transaction\ndata: {"))
-            #expect(deposit.contains("event: balance\ndata: {\"amountMinor\":1000,"))
+            #expect(deposit.contains("event: balance\ndata: {\"accountId\":\"\(anna)\",\"amount\":{\"amountMinor\":1000,"))
 
             _ = try await setup.ledger.transfer(300, from: anna, to: ben)
             let sent = try text(try await annas.next())
             #expect(sent.contains("\"kind\":\"transfer_out\""))
-            #expect(sent.contains("event: balance\ndata: {\"amountMinor\":700,"))
+            #expect(sent.contains("event: balance\ndata: {\"accountId\":\"\(anna)\",\"amount\":{\"amountMinor\":700,"))
             // Ben's stream was not woken by Anna's deposit, so this is its next chunk.
             let received = try text(try await bens.next())
             #expect(received.contains("\"kind\":\"transfer_in\""))
-            #expect(received.contains("event: balance\ndata: {\"amountMinor\":300,"))
+            #expect(received.contains("event: balance\ndata: {\"accountId\":\"\(ben)\",\"amount\":{\"amountMinor\":300,"))
         }
     }
 
@@ -156,6 +156,93 @@ import Testing
                     body: ByteBuffer(string: "category=Web&note="))
                 #expect(web.status == .seeOther)
                 #expect(try await text(events.next()).contains(#""category":"Web""#))
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func changedAccountsAreSentToTheirUserOnly() async throws {
+        try await withSetup { setup in
+            let auth = AuthService(
+                fluent: setup.fluent, accessTokens: try await AccessTokens(secret: nil), passwordCost: 4)
+            let benID = try await auth.register(email: "ben@example.com", password: "correct horse").userID
+            func events(_ userID: UUID) -> AccountListEvents {
+                AccountListEvents(userID: userID, fluent: setup.fluent, changes: setup.changes, isAuthorized: { true })
+            }
+            /// The next chunk, with each event as its name, account id and any balance.
+            func summary(_ iterator: inout AccountListEvents.Iterator) async throws -> [String] {
+                try await text(iterator.next()).split(separator: "\n\n").compactMap { event in
+                    if let match = event.firstMatch(of: /event: account\ndata: .*"id":"([^"]+)"/) {
+                        return "account \(match.output.1)"
+                    }
+                    return event.firstMatch(of: /event: balance\ndata: {"accountId":"([^"]+)".*"amountMinor":(\d+)/)
+                        .map { "balance \($0.output.1) \($0.output.2)" }
+                }
+            }
+            let first = try await setup.account()
+            let second = try await setup.account()
+            _ = try await setup.ledger.deposit(1000, to: first)
+            let bens = Account(owner: "Ben", currency: "USD", userID: benID)
+            try await bens.create(on: setup.fluent.db())
+            let ben = try bens.requireID()
+
+            var annaStream = events(setup.user.id).makeAsyncIterator()
+            var benStream = events(benID).makeAsyncIterator()
+            #expect(try await summary(&annaStream) == [
+                "account \(first)", "balance \(first) 1000", "account \(second)", "balance \(second) 0",
+            ])
+            #expect(try await summary(&benStream) == ["account \(ben)", "balance \(ben) 0"])
+
+            // Both sides changed, and both are sent in one chunk.
+            _ = try await setup.ledger.transfer(100, from: first, to: second)
+            #expect(try await summary(&annaStream) == ["balance \(first) 900", "balance \(second) 100"])
+            _ = try await setup.ledger.transfer(300, from: first, to: ben)
+            #expect(try await summary(&annaStream) == ["balance \(first) 600"])
+            // Ben's stream was not woken by the transfer between Anna's accounts, so this is its next chunk.
+            #expect(try await summary(&benStream) == ["balance \(ben) 300"])
+
+            setup.changes.notify(benID)
+            #expect(try await text(benStream.next()) == ": keep-alive\n\n")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func newAccountsAreSent() async throws {
+        try await withSetup { setup in
+            let auth = AuthService(
+                fluent: setup.fluent, accessTokens: try await AccessTokens(secret: nil), passwordCost: 4)
+            let router = try buildRouter(
+                templates: try await .bundled(), fluent: setup.fluent, auth: auth, changes: setup.changes,
+                cookie: SessionCookie(secure: false))
+            try await Application(router: router).test(.router) { client in
+                let anna = try await SignedInClient(client)
+                let flag = Flag()
+                var events = AccountListEvents(
+                    userID: setup.user.id, fluent: setup.fluent, changes: setup.changes, isAuthorized: { flag.value }
+                ).makeAsyncIterator()
+                #expect(try await text(events.next()) == "retry: 3000\n\n")
+
+                let api = try await anna.execute(
+                    uri: "/api/accounts", method: .post,
+                    body: ByteBuffer(string: #"{"owner":"Api","currency":"USD"}"#))
+                #expect(api.status == .created)
+                // The event has the account exactly as the API returns it.
+                let sent = try await text(events.next())
+                #expect(sent.hasPrefix("event: account\ndata: \(String(buffer: api.body))\n\nevent: balance\n"))
+
+                let web = try await anna.execute(
+                    uri: "/accounts", method: .post, headers: [.contentType: "application/x-www-form-urlencoded"],
+                    body: ByteBuffer(string: "owner=Web&currency=EUR"))
+                #expect(web.status == .seeOther)
+                let next = try await text(events.next())
+                #expect(next.contains(#""owner":"Web""#))
+                #expect(!next.contains(#""owner":"Api""#))
+
+                flag.value = false
+                setup.changes.notify(setup.user.id)
+                let end = try await events.next()
+                #expect(end == nil)
+
+                let signedOut = try await client.execute(uri: "/api/accounts/events", method: .get)
+                #expect(signedOut.status == .unauthorized)
             }
         }
     }

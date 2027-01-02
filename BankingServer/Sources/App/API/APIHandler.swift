@@ -56,7 +56,7 @@ struct APIHandler: APIProtocol {
 
     func listAccounts(_ input: Operations.ListAccounts.Input) async throws -> Operations.ListAccounts.Output {
         let user = try APIAuth.require().user
-        let accounts = try await Account.query(on: fluent.db()).filter(\.$userID == user.id).sort(\.$createdAt).all()
+        let accounts = try await Account.all(ownedBy: user.id, on: fluent.db())
         return .ok(.init(body: .json(try accounts.map(Components.Schemas.Account.init))))
     }
 
@@ -65,11 +65,36 @@ struct APIHandler: APIProtocol {
         return .ok(.init(body: .json(try .init(account))))
     }
 
+    func listBalances(_ input: Operations.ListBalances.Input) async throws -> Operations.ListBalances.Output {
+        let accounts = try await Account.all(ownedBy: APIAuth.require().user.id, on: fluent.db())
+        return .ok(.init(body: .json(try accounts.map(Components.Schemas.AccountBalance.init))))
+    }
+
+    func getBalance(_ input: Operations.GetBalance.Input) async throws -> Operations.GetBalance.Output {
+        let account = try await ownAccount(input.path.id)
+        return .ok(.init(body: .json(try .init(account))))
+    }
+
     func createAccount(_ input: Operations.CreateAccount.Input) async throws -> Operations.CreateAccount.Output {
         let body = switch input.body { case .json(let body): body }
         let account = try body.validated(for: APIAuth.require().user)
         try await account.create(on: fluent.db())
+        ledger.changes.notify(account.userID)
         return .created(.init(body: .json(try .init(account))))
+    }
+
+    func streamAccounts(_ input: Operations.StreamAccounts.Input) async throws -> Operations.StreamAccounts.Output {
+        let current = try APIAuth.require()
+        let events = AccountListEvents(
+            userID: current.user.id,
+            fluent: fluent,
+            changes: ledger.changes,
+            isAuthorized: { [auth] in try await auth.authenticate(accessToken: current.token) != nil }
+        )
+        return .ok(.init(
+            headers: .init(cacheControl: "no-store"),
+            body: .textEventStream(HTTPBody(events, length: .unknown, iterationBehavior: .single))
+        ))
     }
 
     // MARK: - Transactions
@@ -209,8 +234,18 @@ extension Components.Schemas.Account {
         self.init(
             id: try account.requireID(),
             owner: account.owner,
-            balance: .init(amountMinor: account.balanceMinor, currency: account.currency),
+            currency: account.currency,
             createdAt: try required(account.createdAt, "accounts.created_at")
+        )
+    }
+}
+
+extension Components.Schemas.AccountBalance {
+    init(_ account: App.Account) throws {
+        self.init(
+            accountId: try account.requireID(),
+            amount: .init(amountMinor: account.balanceMinor, currency: account.currency),
+            updateDate: try account.balanceUpdateDate ?? required(account.createdAt, "accounts.created_at")
         )
     }
 }

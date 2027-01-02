@@ -17,6 +17,9 @@ public protocol BankingServiceQueries: Sendable {
 
     func accounts() async throws -> [Account]
     func account(_ id: UUID) async throws -> Account
+    /// Of all accounts, in the same order.
+    func balances() async throws -> [AccountBalance]
+    func balance(of id: UUID) async throws -> AccountBalance
 
     // MARK: - Transactions
 
@@ -54,6 +57,7 @@ public protocol BankingServiceCommands: Sendable {
 
     // MARK: - Accounts
 
+    /// The new account's balance is zero.
     func createAccount(owner: String, currency: String) async throws -> Account
 
     // MARK: - Transactions

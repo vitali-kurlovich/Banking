@@ -2,15 +2,19 @@ import BankingAPI
 import Foundation
 import Observation
 
-/// One account with its history, kept up to date by the server. Starts with what is saved on this device.
+/// One account with its history, kept up to date by the server.
+///
+/// Transactions are kept only in memory, so they always come from the server.
 @MainActor @Observable
 public final class AccountModel {
-    public private(set) var account: Account
+    public let account: Account
+    /// Nil until it is known.
+    public private(set) var balance: Amount?
     /// Newest first.
     public private(set) var transactions: [Transaction] = []
     /// Categories and notes by transaction id, also of transactions that are not loaded yet. Cleared ones are empty.
     public private(set) var metadata: [Int: TransactionMetadata] = [:]
-    /// Whether the history has come from the server, and not only from this device.
+    /// Whether the history has come from the server.
     public private(set) var hasLoaded = false
     public private(set) var hasMore = false
     public private(set) var isLive = false
@@ -23,8 +27,13 @@ public final class AccountModel {
     /// When the newest metadata received from the server was saved.
     private var lastMetadataUpdate: Date?
 
-    public init(account: Account, service: any BankingServiceQueries, storage: BankingStorage, pageSize: Int = 50) {
+    /// - Parameter balance: The last one known, to show until the server sends it.
+    public init(
+        account: Account, balance: Amount? = nil, service: any BankingServiceQueries, storage: BankingStorage,
+        pageSize: Int = 50
+    ) {
         self.account = account
+        self.balance = balance
         self.service = service
         self.storage = storage
         self.pageSize = pageSize
@@ -33,10 +42,7 @@ public final class AccountModel {
     /// Loads the history, then follows changes until cancelled. Reconnects when the connection is lost.
     public func follow(retryDelay: Duration = .seconds(3)) async {
         defer { isLive = false }
-        if !hasLoaded, transactions.isEmpty {
-            transactions = storage.transactions(of: account.id)
-            metadata = storage.metadata(of: account.id)
-        }
+        if !hasLoaded { metadata = storage.metadata(of: account.id) }
         while !Task.isCancelled {
             do {
                 if !hasLoaded { try await loadFirstPage() }
@@ -69,7 +75,6 @@ public final class AccountModel {
         do {
             let page = try await service.transactions(of: account.id, before: last.id, limit: pageSize)
             transactions += page
-            storage.save(page)
             hasMore = page.count == pageSize
         } catch {
             if !error.isCancellation { problem = error.localizedDescription }
@@ -79,7 +84,6 @@ public final class AccountModel {
     private func loadFirstPage() async throws {
         let page = try await service.transactions(of: account.id, limit: pageSize)
         transactions = page
-        storage.replaceTransactions(of: account.id, with: page)
         hasMore = page.count == pageSize
         hasLoaded = true
         problem = nil
@@ -116,10 +120,9 @@ public final class AccountModel {
             // Ids only increase, so anything else has been received already.
             guard transaction.id > transactions.first?.id ?? 0 else { return }
             transactions.insert(transaction, at: 0)
-            storage.save([transaction])
         case .balance(let balance):
-            account.balance = balance
-            storage.setBalance(balance.amountMinor, of: account.id)
+            self.balance = balance.amount
+            storage.save([balance])
         case .metadata(let metadata):
             apply(metadata)
             noteReceived([metadata])

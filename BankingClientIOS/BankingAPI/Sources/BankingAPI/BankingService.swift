@@ -86,6 +86,14 @@ public struct BankingService: BankingServiceProtocol {
         try await unwrappingErrors { try await client.getAccount(path: .init(id: id)).ok.body.json }
     }
 
+    public func balances() async throws -> [AccountBalance] {
+        try await unwrappingErrors { try await client.listBalances().ok.body.json }
+    }
+
+    public func balance(of id: UUID) async throws -> AccountBalance {
+        try await unwrappingErrors { try await client.getBalance(path: .init(id: id)).ok.body.json }
+    }
+
     public func createAccount(owner: String, currency: String) async throws -> Account {
         try await unwrappingErrors {
             try await client.createAccount(body: .json(.init(owner: owner, currency: currency))).created.body.json
@@ -159,7 +167,7 @@ public struct BankingService: BankingServiceProtocol {
                         case "transaction":
                             continuation.yield(.transaction(try decoder.decode(Transaction.self, from: data)))
                         case "balance":
-                            continuation.yield(.balance(try decoder.decode(Amount.self, from: data)))
+                            continuation.yield(.balance(try decoder.decode(AccountBalance.self, from: data)))
                         case "metadata":
                             continuation.yield(.metadata(try decoder.decode(TransactionMetadata.self, from: data)))
                         default: continue
