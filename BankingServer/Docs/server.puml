@@ -60,6 +60,7 @@ APIHandler --> AuthService
 AuthService --> AccessTokens
 
 WebController --> Ledger
+WebController --> MockTransactions
 APIHandler --> Ledger
 APIHandler --> MockTransactions
 MockTransactions --> Ledger

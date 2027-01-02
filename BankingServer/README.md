@@ -67,8 +67,8 @@ HTML pages are added in `Sources/App/Web/WebController.swift`; API routes start 
 
 ## Mock transactions
 
-To fill an account with random deposits and transfers, start the server with `--mock-transactions`. Without it, this
-request returns 404.
+To fill an account with random deposits and transfers, start the server with `--mock-transactions`. The account page then
+has a form for it, and the API this request. Without the option, the form is hidden and the request returns 404.
 
 ```sh
 swift run App --mock-transactions --database test.sqlite

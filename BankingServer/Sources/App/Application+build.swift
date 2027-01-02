@@ -85,14 +85,13 @@ func buildRouter(
     }
     LoginController(templates: templates, auth: auth, cookie: cookie).addRoutes(to: web)
     let ledger = Ledger(fluent: fluent, changes: changes)
-    WebController(templates: templates, auth: auth, cookie: cookie, fluent: fluent, ledger: ledger)
-        .addRoutes(to: web)
+    let mock = mockTransactions ? MockTransactions(ledger: ledger) : nil
+    WebController(
+        templates: templates, auth: auth, cookie: cookie, fluent: fluent, ledger: ledger, mockTransactions: mock
+    ).addRoutes(to: web)
 
     // Every route in openapi.yaml, including /health.
-    try APIHandler(
-        fluent: fluent, ledger: ledger, auth: auth,
-        mockTransactions: mockTransactions ? MockTransactions(ledger: ledger) : nil
-    ).registerHandlers(
+    try APIHandler(fluent: fluent, ledger: ledger, auth: auth, mockTransactions: mock).registerHandlers(
         on: router.group().add(middleware: APIErrorMiddleware()),
         configuration: .init(jsonEncodingOptions: [.sortedKeys, .withoutEscapingSlashes]),
         middlewares: [APIAuthMiddleware(auth: auth)]

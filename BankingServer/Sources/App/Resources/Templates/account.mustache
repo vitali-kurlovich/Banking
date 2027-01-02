@@ -34,6 +34,18 @@
         </form>
         <p class="muted">Pick one of your own {{currency}} accounts, or paste the account ID someone gave you.</p>
       </section>
+      {{#mock}}
+      <section>
+        <h2>Mock transactions</h2>
+        <form method="post" action="/accounts/{{id}}/mock-transactions">
+          {{#error}}<p class="error" role="alert">{{.}}</p>{{/error}}
+          <label>How many, up to {{maxCount}}
+            <input name="count" type="number" value="{{count}}" min="1" max="{{maxCount}}" autocomplete="off" required></label>
+          <button>Add mock transactions</button>
+        </form>
+        <p class="muted">For testing. Adds random deposits, and transfers to and from your other {{currency}} accounts. They cannot be removed.</p>
+      </section>
+      {{/mock}}
     </div>
     <section id="transactions">
       <h2>Transactions</h2>

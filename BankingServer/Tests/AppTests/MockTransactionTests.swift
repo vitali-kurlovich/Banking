@@ -86,6 +86,48 @@ import Testing
         }
     }
 
+    @Test func accountPageHasAForm() async throws {
+        try await testApplication(mockTransactions: true).test(.router) { client in
+            let browser = WebTests.Browser(client: try await SignedInClient(client))
+            let account = try await browser.account("Anna")
+            let form = try await browser.get(account).html
+            #expect(form.contains(#"action="\#(account)/mock-transactions""#))
+            #expect(form.contains(#"value="20" min="1" max="100""#))
+
+            let made = try await browser.post("\(account)/mock-transactions", "count=3")
+            #expect(made.status == .seeOther)
+            #expect(made.location == "\(account)?done=mock")
+            let page = try await browser.get("\(account)?done=mock").html
+            #expect(page.contains("Mock transactions added."))
+            #expect(page.matches(of: /<td>Deposit/).count == 3)
+
+            for count in ["0", "101", "1.5", "many", ""] {
+                let refused = try await browser.post("\(account)/mock-transactions", "count=\(count)")
+                #expect(refused.status == .badRequest)
+                #expect(refused.html.contains("Enter a whole number from 1 to 100"))
+                #expect(refused.html.contains(#"value="\#(count)" min="1""#))
+            }
+            let unchanged = try await browser.get(account).html
+            #expect(unchanged.matches(of: /<td>Deposit/).count == 3)
+
+            let eve = WebTests.Browser(client: try await SignedInClient(client, email: "eve@example.com"))
+            let others = try await eve.post("\(account)/mock-transactions", "count=3")
+            #expect(others.status == .notFound)
+        }
+    }
+
+    @Test func accountPageHasNoFormWhenOff() async throws {
+        try await testApplication().test(.router) { client in
+            let browser = WebTests.Browser(client: try await SignedInClient(client))
+            let account = try await browser.account("Anna")
+            let page = try await browser.get(account).html
+            #expect(!page.contains("mock-transactions"))
+            let refused = try await browser.post("\(account)/mock-transactions", "count=3")
+            #expect(refused.status == .notFound)
+            #expect(refused.html.contains("Mock transactions are turned off."))
+        }
+    }
+
     @Test func isOffByDefault() async throws {
         try await withAPI(isOn: false) { api in
             let id = try await api.account()

@@ -33,6 +33,7 @@ package "Web pages" as Web {
     cookie : SessionCookie
     fluent : Fluent
     ledger : Ledger
+    mockTransactions : MockTransactions?
     addRoutes(to: group)
     accounts() : HTML
     createAccount() : Response
@@ -40,6 +41,7 @@ package "Web pages" as Web {
     events() : Response
     deposit() : Response
     transfer() : Response
+    makeMockTransactions() : Response
     metadata() : HTML
     saveMetadata() : Response
   }
