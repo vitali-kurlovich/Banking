@@ -7,7 +7,9 @@ import Observation
 /// Transactions are always read from the storage: what the server sends is saved there first.
 @MainActor @Observable
 public final class AccountModel {
-    public private(set) var account: Account
+    public let account: Account
+    /// Nil until it is known.
+    public private(set) var balance: Amount?
     /// Newest first, as saved on this device.
     public private(set) var transactions: [Transaction] = []
     /// Categories and notes by transaction id, also of transactions that are not loaded yet. Cleared ones are empty.
@@ -25,8 +27,13 @@ public final class AccountModel {
     /// When the newest metadata received from the server was saved.
     private var lastMetadataUpdate: Date?
 
-    public init(account: Account, service: any BankingServiceQueries, storage: BankingStorage, pageSize: Int = 50) {
+    /// - Parameter balance: The last one known, to show until the server sends it.
+    public init(
+        account: Account, balance: Amount? = nil, service: any BankingServiceQueries, storage: BankingStorage,
+        pageSize: Int = 50
+    ) {
         self.account = account
+        self.balance = balance
         self.service = service
         self.storage = storage
         self.pageSize = pageSize
@@ -125,8 +132,8 @@ public final class AccountModel {
             try storage.save([transaction])
             readTransactions()
         case .balance(let balance):
-            account.balance = balance
-            storage.setBalance(balance.amountMinor, of: account.id)
+            self.balance = balance.amount
+            storage.save([balance])
         case .metadata(let metadata):
             apply(metadata)
             noteReceived([metadata])

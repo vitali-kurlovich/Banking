@@ -21,16 +21,16 @@ struct AccountView: View {
     @State private var sheet: Sheet?
     @Environment(\.scenePhase) private var scenePhase
 
-    init(account: Account, service: any BankingServiceProtocol, storage: BankingStorage) {
+    init(account: Account, balance: Amount?, service: any BankingServiceProtocol, storage: BankingStorage) {
         self.service = service
-        _model = State(initialValue: AccountModel(account: account, service: service, storage: storage))
+        _model = State(initialValue: AccountModel(account: account, balance: balance, service: service, storage: storage))
     }
 
     var body: some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(Money.format(model.account.balance.amountMinor, currency: model.account.balance.currency))
+                    BalanceText(balance: model.balance)
                         .font(.largeTitle.bold().monospacedDigit())
                         .contentTransition(.numericText())
                         .accessibilityIdentifier("balance")
@@ -78,6 +78,19 @@ struct AccountView: View {
                     model.apply($0)
                 }
             }
+        }
+    }
+}
+
+struct BalanceText: View {
+    /// Nil if it is not known yet.
+    let balance: Amount?
+
+    var body: some View {
+        if let balance {
+            Text(Money.format(balance.amountMinor, currency: balance.currency))
+        } else {
+            Text(verbatim: "–").accessibilityLabel("Balance not loaded")
         }
     }
 }

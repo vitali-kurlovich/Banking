@@ -93,36 +93,27 @@ struct AccountEvents: AsyncSequence, Sendable {
             let newest = try transactions.last?.requireID() ?? after
             lastID = newest
 
-            var text = started ? "" : "retry: 3000\n\n"
+            var text = started ? "" : ServerSentEvent.retry
             var account: Account?
             if !started || !transactions.isEmpty {
                 account = try await Account.find(events.accountID, on: db)
                 guard let account else { return nil }
                 for transaction in transactions {
                     let transaction = try Components.Schemas.Transaction(transaction, in: account)
-                    text += try Self.event("transaction", id: transaction.id, transaction)
+                    text += try ServerSentEvent.encode("transaction", id: transaction.id, transaction)
                 }
             }
             for metadata in metadata {
-                text += try Self.event("metadata", id: newest, Components.Schemas.TransactionMetadata(metadata))
+                text += try ServerSentEvent.encode(
+                    "metadata", id: newest, Components.Schemas.TransactionMetadata(metadata))
             }
             if let account {
-                text += try Self.event(
-                    "balance", id: newest,
-                    Components.Schemas.Amount(amountMinor: account.balanceMinor, currency: account.currency))
+                text += try ServerSentEvent.encode("balance", id: newest, Components.Schemas.AccountBalance(account))
             } else if metadata.isEmpty {
-                text = ": keep-alive\n\n"
+                text = ServerSentEvent.keepAlive
             }
             started = true
             return ArraySlice(text.utf8)
-        }
-
-        private static func event(_ name: String, id: Int, _ data: some Encodable) throws -> String {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            // JSON from this encoder is a single line, as the format requires.
-            return "id: \(id)\nevent: \(name)\ndata: \(String(decoding: try encoder.encode(data), as: UTF8.self))\n\n"
         }
     }
 }

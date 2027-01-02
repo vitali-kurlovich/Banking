@@ -22,6 +22,10 @@ final class Account: Model, @unchecked Sendable {
     @Field(key: "balance_minor")
     var balanceMinor: Int64
 
+    /// When the balance last changed. Nil if it never has. Set by `Ledger`.
+    @OptionalField(key: "balance_update_date")
+    var balanceUpdateDate: Date?
+
     @Timestamp(key: "created_at", on: .create)
     var createdAt: Date?
 
@@ -38,6 +42,11 @@ final class Account: Model, @unchecked Sendable {
     static func find(_ id: UUID, ownedBy user: CurrentUser, on db: any Database) async throws -> Account? {
         try await query(on: db).filter(\.$id == id).filter(\.$userID == user.id).first()
     }
+
+    /// Oldest first.
+    static func all(ownedBy userID: UUID, on db: any Database) async throws -> [Account] {
+        try await query(on: db).filter(\.$userID == userID).sort(\.$createdAt).all()
+    }
 }
 
 struct CreateAccounts: AsyncMigration {
@@ -53,5 +62,25 @@ struct CreateAccounts: AsyncMigration {
 
     func revert(on database: Database) async throws {
         try await database.schema(Account.schema).delete()
+    }
+}
+
+/// Existing accounts get the time of their latest transaction.
+struct AddBalanceUpdateDateToAccounts: AsyncMigration {
+    func prepare(on database: Database) async throws {
+        try await database.transaction { db in
+            try await db.schema(Account.schema).field("balance_update_date", .datetime).update()
+            try await db.sql().raw(
+                """
+                UPDATE accounts SET balance_update_date = (
+                    SELECT created_at FROM transactions WHERE account_id = accounts.id ORDER BY id DESC LIMIT 1
+                )
+                """
+            ).run()
+        }
+    }
+
+    func revert(on database: Database) async throws {
+        try await database.schema(Account.schema).deleteField("balance_update_date").update()
     }
 }

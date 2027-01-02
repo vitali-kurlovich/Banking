@@ -37,6 +37,7 @@ entity "Account\n<size:11>accounts</size>" as Account {
   userID : UUID {FK}
   * currency : String
   * balanceMinor : Int64
+  balanceUpdateDate : Date
   createdAt : Date
 }
 

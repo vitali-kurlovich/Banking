@@ -49,6 +49,10 @@ public func tokensJSON(_ name: String) -> String {
 
 public let accountID = UUID(uuidString: "6F1C2F0E-6F0B-4A55-9D2C-0C9A0F1B7E11")!
 
+public func balanceJSON(_ amount: Int64) -> String {
+    #"{"accountId":"\#(accountID)","amount":{"amountMinor":\#(amount),"currency":"USD"},"updateDate":"2026-01-01T00:00:00Z"}"#
+}
+
 public func transactionJSON(id: Int, amount: Int64 = 100) -> String {
     """
     {"id":\(id),"accountId":"\(accountID)","kind":"deposit","amount":{"amountMinor":\(amount),"currency":"USD"},

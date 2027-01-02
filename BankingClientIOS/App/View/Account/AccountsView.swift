@@ -22,7 +22,7 @@ struct AccountsView: View {
                     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
                 ForEach(model.accounts ?? []) { account in
-                    NavigationLink(value: account) { AccountRow(account: account) }
+                    NavigationLink(value: account) { AccountRow(account: account, balance: model.balances[account.id]) }
                 }
             }
             .overlay {
@@ -37,7 +37,9 @@ struct AccountsView: View {
                 }
             }
             .navigationTitle("Accounts")
-            .navigationDestination(for: Account.self) { AccountView(account: $0, service: service, storage: storage) }
+            .navigationDestination(for: Account.self) {
+                AccountView(account: $0, balance: model.balances[$0.id], service: service, storage: storage)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Sign out") { session.signOut() }
@@ -58,13 +60,14 @@ struct AccountsView: View {
 
 private struct AccountRow: View {
     let account: Account
+    let balance: Amount?
 
     var body: some View {
         LabeledContent {
-            Text(Money.format(account.balance.amountMinor, currency: account.balance.currency)).monospacedDigit()
+            BalanceText(balance: balance).monospacedDigit()
         } label: {
             Text(account.owner)
-            Text(account.balance.currency)
+            Text(account.currency)
         }
     }
 }

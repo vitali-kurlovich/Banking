@@ -22,12 +22,14 @@ package "App (screens)" as App {
 package "BankingKit" as Kit {
   class AccountsModel <<@Observable>> {
     + accounts : [Account]?
+    + balances : [UUID: Amount]
     + problem : String?
     + load()
     + add(Account)
   }
   class AccountModel <<@Observable>> {
     + account : Account
+    + balance : Amount?
     + transactions : [Transaction]
     + metadata : [Int: TransactionMetadata]
     + hasLoaded : Bool
@@ -81,7 +83,8 @@ package "BankingKit" as Kit {
       ~ accounts() : [Account]
       ~ transactions(of: Account) : [Transaction]
       ~ replaceAccounts(with: [Account])
-      ~ setBalance(balanceMinor, of: id)
+      ~ balances() : [UUID: Amount]
+      ~ save([AccountBalance])
       ~ replaceTransactions(of: id, with: [Transaction])
       ~ metadata(of: id) : [Int: TransactionMetadata]
       ~ save([Transaction])
@@ -91,7 +94,7 @@ package "BankingKit" as Kit {
       ~ id : UUID {unique}
       ~ owner : String
       ~ currency : String
-      ~ balanceMinor : Int64
+      ~ balanceMinor : Int64?
       ~ createdAt : Date
       ~ position : Int
     }

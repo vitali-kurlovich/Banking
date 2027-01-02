@@ -43,6 +43,7 @@ struct WebController: Sendable {
                 currency: form.currency.trimmingCharacters(in: .whitespaces).uppercased()
             ).validated(for: user)
             try await account.create(on: fluent.db())
+            ledger.changes.notify(user.id)
             return .redirect(to: "/accounts/\(try account.requireID())?done=account", type: .normal)
         } catch let error as HTTPError where error.status.code < 500 {
             return try await accountsPage(user, form: form, error: error).response(from: request, context: context)
@@ -54,7 +55,7 @@ struct WebController: Sendable {
         form: AccountForm? = nil,
         error: HTTPError? = nil
     ) async throws -> HTML {
-        let accounts = try await Account.query(on: fluent.db()).filter(\.$userID == user.id).sort(\.$createdAt).all()
+        let accounts = try await Account.all(ownedBy: user.id, on: fluent.db())
         let page = AccountsPage(
             accounts: try accounts.map {
                 .init(

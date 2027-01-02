@@ -75,15 +75,25 @@ package "Payments" as Payments {
 }
 
 package "Live updates" as Live {
-  struct "AccountEvents <<AsyncSequence>>\n<size:11>one event stream" as AccountEvents {
+  struct "AccountEvents <<AsyncSequence>>\n<size:11>one event stream of one account" as AccountEvents {
     accountID : UUID
     fluent : Fluent
     after : Int?
     isAuthorized() : Bool
   }
+  struct "AccountListEvents <<AsyncSequence>>\n<size:11>one event stream of all a user's accounts" as AccountListEvents {
+    userID : UUID
+    fluent : Fluent
+    isAuthorized() : Bool
+  }
+  enum "ServerSentEvent\n<size:11>the format of text/event-stream" as ServerSentEvent {
+    {static} retry : String
+    {static} keepAlive : String
+    {static} encode(name, id, data) : String
+  }
   class "AccountChanges\n<size:11>wakes open streams" as AccountChanges {
-    subscribe(to: accountID) : AsyncStream<Void>
-    notify(accountIDs...)
+    subscribe(to: accountID or userID) : AsyncStream<Void>
+    notify(accountIDs and userIDs...)
     subscriberCount : Int
     run()
   }
@@ -99,4 +109,7 @@ Ledger +-- Payment
 Ledger ..> PaymentKey : reserves first
 Ledger --> AccountChanges : notifies
 AccountEvents --> AccountChanges : subscribes to
+AccountListEvents --> AccountChanges : subscribes to
+AccountEvents ..> ServerSentEvent : writes
+AccountListEvents ..> ServerSentEvent : writes
 @enduml

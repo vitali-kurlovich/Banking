@@ -31,6 +31,7 @@ package "Payments" as Payments {
 
 package "Live updates" as Live {
   component "**AccountEvents**\none event stream" as AccountEvents
+  component "**AccountListEvents**\none stream of all\na user's accounts" as AccountListEvents
   component "**AccountChanges**\nwakes open streams" as AccountChanges
 }
 
@@ -61,19 +62,22 @@ WebController --> Ledger
 APIHandler --> Ledger
 WebController --> AccountEvents
 APIHandler --> AccountEvents
+APIHandler --> AccountListEvents
 Ledger --> AccountChanges : notifies
 AccountEvents --> AccountChanges : waits for
+AccountListEvents --> AccountChanges : waits for
 
 
 
 AuthService --> Data
 Ledger --> Data
 AccountEvents --> Data
+AccountListEvents --> Data
 
 
 note bottom of Data
-  SQLite through Fluent. WebController and APIHandler also read accounts,
-  and read and save categories and notes, directly. After saving they
-  notify AccountChanges.
+  SQLite through Fluent. WebController and APIHandler also read and create
+  accounts, and read and save categories and notes, directly. After saving
+  they notify AccountChanges.
 end note
 @enduml

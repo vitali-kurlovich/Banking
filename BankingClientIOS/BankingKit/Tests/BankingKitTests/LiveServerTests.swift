@@ -18,7 +18,8 @@ struct LiveServerTests {
         try await service.register(email: "\(UUID())@example.com", password: "a long password")
         let from = try await service.createAccount(owner: "Anna", currency: "USD")
         let to = try await service.createAccount(owner: "Ben", currency: "USD")
-        #expect(try await service.accounts().map(\.id) == [from.id, to.id])
+        #expect(try await service.accounts() == [from, to])
+        #expect(try await service.balances().map(\.accountId) == [from.id, to.id])
 
         // Repeating a key must not pay twice.
         let deposit = Payment.deposit(amountMinor: 1000, to: from.id)
@@ -49,9 +50,9 @@ struct LiveServerTests {
             await payment.send(.transfer(amountMinor: amount, from: from.id, to: to.id))
             guard case .done = payment.state else { Issue.record("Not paid: \(payment.state)"); return }
         }
-        try await waitUntil { model.account.balance.amountMinor == 600 }
+        try await waitUntil { model.balance?.amountMinor == 600 }
         #expect(model.transactions.map(\.amount.amountMinor) == [300, 200, 100])
-        #expect(try await service.account(from.id).balance.amountMinor == 400)
+        #expect(try await service.balance(of: from.id).amount.amountMinor == 400)
 
         // As if saved on another device.
         _ = try await service.setMetadata(of: model.transactions[1], category: "Gift", note: "")

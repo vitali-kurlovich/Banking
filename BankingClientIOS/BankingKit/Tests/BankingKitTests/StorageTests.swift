@@ -10,9 +10,9 @@ import Testing
 @MainActor
 struct StorageTests {
     private let anna = Account(
-        id: accountID, owner: "Anna", balance: .init(amountMinor: 5, currency: "USD"), createdAt: .distantPast)
+        id: accountID, owner: "Anna", currency: "USD", createdAt: .distantPast)
     private let ben = Account(
-        id: UUID(), owner: "Ben", balance: .init(amountMinor: 7, currency: "EUR"), createdAt: .distantPast)
+        id: UUID(), owner: "Ben", currency: "EUR", createdAt: .distantPast)
 
     private func metadata(_ id: Int, _ category: String, _ note: String = "") -> TransactionMetadata {
         TransactionMetadata(
@@ -50,22 +50,23 @@ struct StorageTests {
         }
     }
 
-    /// Categories and notes used to be saved in the transactions.
+    /// Categories and notes used to be saved in the transactions, and every account had a balance.
     @Test func fileOfThePreviousVersionIsKept() throws {
         try withDirectory { directory in
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             do {
                 let container = try ModelContainer(
-                    for: StoredAccount.self, PreviousVersion.StoredTransaction.self,
+                    for: PreviousVersion.StoredAccount.self, PreviousVersion.StoredTransaction.self,
                     configurations: ModelConfiguration(
                         url: directory.appending(path: "bank.store"), cloudKitDatabase: .none))
                 let context = ModelContext(container)
-                context.insert(StoredAccount(anna, position: 0))
+                context.insert(PreviousVersion.StoredAccount(anna, balanceMinor: 5))
                 context.insert(PreviousVersion.StoredTransaction(id: 1, accountID: accountID))
                 try context.save()
             }
             let storage = BankingStorage(container: BankingStorage.container(directory: directory))
             #expect(storage.accounts() == [anna])
+            #expect(storage.balances() == [accountID: Amount(amountMinor: 5, currency: "USD")])
             #expect(storage.transactions(of: anna).map(\.id) == [1])
             storage.save([metadata(1, "Food")], of: accountID)
             #expect(storage.metadata(of: accountID) == [1: metadata(1, "Food")])
@@ -94,9 +95,14 @@ struct StorageTests {
         storage.save([metadata(2, "Travel", "Train")], of: accountID)
         #expect(storage.metadata(of: accountID) == [2: metadata(2, "Travel", "Train"), 3: metadata(3, "Gift")])
 
-        storage.setBalance(99, of: accountID)
-        #expect(storage.accounts().map(\.balance.amountMinor) == [99, 7])
+        #expect(storage.balances().isEmpty)
+        let balance = Amount(amountMinor: 99, currency: "USD")
+        storage.save([AccountBalance(accountId: accountID, amount: balance, updateDate: .distantPast)])
+        // Accounts come without balances, so the saved ones stay.
+        storage.replaceAccounts(with: [anna, ben])
+        #expect(storage.balances() == [accountID: balance])
         storage.replaceAccounts(with: [ben])
+        #expect(storage.balances().isEmpty)
         #expect(storage.accounts() == [ben])
         #expect(storage.transactions(of: anna).isEmpty)
         #expect(storage.metadata(of: accountID).isEmpty)
@@ -162,13 +168,14 @@ struct StorageTests {
     func savedDataIsShownOffline() async throws {
         let isOffline = Mutex(false)
         let account = """
-            {"id":"\(accountID)","owner":"Anna","balance":{"amountMinor":100,"currency":"USD"},"createdAt":"2026-01-01T00:00:00Z"}
+            {"id":"\(accountID)","owner":"Anna","currency":"USD","createdAt":"2026-01-01T00:00:00Z"}
             """
         let server = FakeServer { request in
             if isOffline.withLock({ $0 }) { throw URLError(.notConnectedToInternet) }
             let path = request.path ?? ""
             if path == "/api/login" { return (200, tokensJSON("t")) }
             if path == "/api/accounts" { return (200, "[\(account)]") }
+            if path == "/api/accounts/balances" { return (200, "[\(balanceJSON(100))]") }
             if path.hasSuffix("/metadata") { return (200, "[]") }
             if path.hasSuffix("/events") {
                 return (200, """
@@ -178,7 +185,7 @@ struct StorageTests {
 
                     id: 2
                     event: balance
-                    data: {"amountMinor":150,"currency":"USD"}
+                    data: \(balanceJSON(150))
 
 
                     """)
@@ -191,16 +198,17 @@ struct StorageTests {
 
         let accounts = AccountsModel(service: service, storage: storage)
         await accounts.load()
+        #expect(accounts.balances[accountID]?.amountMinor == 100)
         let model = AccountModel(account: try #require(accounts.accounts?.first), service: service, storage: storage)
         let following = Task { await model.follow(retryDelay: .milliseconds(20)) }
-        while model.account.balance.amountMinor != 150 { try await Task.sleep(for: .milliseconds(5)) }
+        while model.balance?.amountMinor != 150 { try await Task.sleep(for: .milliseconds(5)) }
         following.cancel()
         await following.value
 
         isOffline.withLock { $0 = true }
         let offlineAccounts = AccountsModel(service: service, storage: storage)
         await offlineAccounts.load()
-        #expect(offlineAccounts.accounts?.map(\.balance.amountMinor) == [150])
+        #expect(offlineAccounts.balances.mapValues(\.amountMinor) == [accountID: 150])
         #expect(offlineAccounts.problem != nil)
 
         let offline = AccountModel(
@@ -215,6 +223,26 @@ struct StorageTests {
 }
 
 private enum PreviousVersion {
+    @Model
+    final class StoredAccount {
+        #Unique<StoredAccount>([\.id])
+        var id: UUID
+        var owner: String
+        var currency: String
+        var balanceMinor: Int64
+        var createdAt: Date
+        var position: Int
+
+        init(_ account: Account, balanceMinor: Int64) {
+            id = account.id
+            owner = account.owner
+            currency = account.currency
+            self.balanceMinor = balanceMinor
+            createdAt = account.createdAt
+            position = 0
+        }
+    }
+
     @Model
     final class StoredTransaction {
         #Unique<StoredTransaction>([\.id])

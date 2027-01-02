@@ -4,6 +4,8 @@ import Synchronization
 
 /// Wakes open event streams when an account changes.
 ///
+/// Streams subscribe to one account by its id, or to all accounts of a user by the user's id.
+///
 /// It carries no data: a woken stream reads what is new from the database. So events are always in order,
 /// and a wake-up that is merged with another loses nothing.
 final class AccountChanges: Service {
@@ -14,21 +16,23 @@ final class AccountChanges: Service {
         self.heartbeat = heartbeat
     }
 
-    func subscribe(to accountID: UUID) -> AsyncStream<Void> {
+    func subscribe(to subject: UUID) -> AsyncStream<Void> {
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         let id = UUID()
-        subscribers.withLock { $0[accountID, default: [:]][id] = continuation }
+        subscribers.withLock { $0[subject, default: [:]][id] = continuation }
         continuation.onTermination = { [weak self] _ in
             self?.subscribers.withLock {
-                $0[accountID]?[id] = nil
-                if $0[accountID]?.isEmpty == true { $0[accountID] = nil }
+                $0[subject]?[id] = nil
+                if $0[subject]?.isEmpty == true { $0[subject] = nil }
             }
         }
         return stream
     }
 
-    func notify(_ accountIDs: UUID...) {
-        let continuations = subscribers.withLock { all in accountIDs.flatMap { all[$0].map { Array($0.values) } ?? [] } }
+    /// Accounts older than login have no user, so nil is skipped.
+    func notify(_ subjects: UUID?...) {
+        let subjects = Set(subjects.compactMap { $0 })
+        let continuations = subscribers.withLock { all in subjects.flatMap { all[$0].map { Array($0.values) } ?? [] } }
         for continuation in continuations { continuation.yield() }
     }
 
