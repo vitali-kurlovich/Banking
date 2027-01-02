@@ -19,6 +19,8 @@ struct AccountView: View {
     private let service: any BankingServiceProtocol
     @State private var model: AccountModel
     @State private var sheet: Sheet?
+    /// Changes at midnight, so that "Today" stays correct.
+    @State private var now = Date.now
     @Environment(\.scenePhase) private var scenePhase
 
     init(account: Account, balance: Amount?, service: any BankingServiceProtocol, storage: BankingStorage) {
@@ -43,23 +45,33 @@ struct AccountView: View {
             } footer: {
                 if let problem = model.problem { Text(problem).foregroundStyle(.red) }
             }
-            Section("History") {
-                if model.hasLoaded, model.transactions.isEmpty {
-                    Text("No transactions yet").foregroundStyle(.secondary)
-                }
-                ForEach(model.transactions) { transaction in
-                    Button { sheet = .metadata(transaction) } label: {
-                        TransactionRow(transaction: transaction, metadata: model.metadata[transaction.id])
+            if model.hasLoaded, model.transactions.isEmpty {
+                Section("History") { Text("No transactions yet").foregroundStyle(.secondary) }
+            }
+            ForEach(model.transactions.groupedByDay()) { day in
+                Section(day.title(now: now)) {
+                    ForEach(day.transactions) { transaction in
+                        Button { sheet = .metadata(transaction) } label: {
+                            TransactionRow(
+                                transaction: transaction, metadata: model.metadata[transaction.id], showsDay: false)
+                        }
+                        .tint(.primary)
+                        .accessibilityHint("Edits the category and note")
                     }
-                    .tint(.primary)
-                    .accessibilityHint("Edits the category and note")
                 }
-                if model.hasMore {
-                    Button("Show older") { Task { await model.loadMore() } }
+            }
+            if model.hasMore {
+                Section {
+                    OlderTransactionsRow(problem: model.loadMoreProblem) { Task { await model.loadMore() } }
+                        // A new row for each page, so that it loads the next one even if it never leaves the screen.
+                        .id(model.transactions.last?.id)
                 }
             }
         }
         .animation(.default, value: model.transactions.first?.id)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            now = .now
+        }
         .navigationTitle(model.account.owner)
         .toolbar {
             // Others need the id to send money here.
@@ -95,10 +107,32 @@ struct BalanceText: View {
     }
 }
 
+/// The last row of the history while there is more. Loads the next page when it is scrolled into view.
+private struct OlderTransactionsRow: View {
+    let problem: String?
+    let load: () -> Void
+
+    var body: some View {
+        if let problem {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(problem).foregroundStyle(.red)
+                Button("Try again", action: load)
+            }
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Loading older transactions")
+                .onAppear(perform: load)
+        }
+    }
+}
+
 struct TransactionRow: View {
     let transaction: BankingAPI.Transaction
     /// Nil shows no category and note.
     let metadata: TransactionMetadata?
+    /// False shows only the time, for lists that are grouped by day.
+    var showsDay = true
 
     var body: some View {
         LabeledContent {
@@ -113,7 +147,8 @@ struct TransactionRow: View {
                     if !metadata.category.isEmpty { Text(metadata.category).bold() }
                     if !metadata.note.isEmpty { Text(metadata.note).lineLimit(2) }
                 }
-                Text(transaction.createdAt, format: .dateTime.day().month().year().hour().minute())
+                Text(transaction.createdAt, format: showsDay ? .dateTime.day().month().year().hour().minute()
+                    : .dateTime.hour().minute())
             }
         }
     }
