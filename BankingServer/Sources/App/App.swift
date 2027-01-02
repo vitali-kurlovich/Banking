@@ -28,6 +28,15 @@ struct AppCommand: AsyncParsableCommand {
     @Flag(help: "Let users fill their accounts with random transactions through the API. Only for testing.")
     var mockTransactions = false
 
+    @Option(help: "Seconds to hold back every response, from 0 to 60, to try out clients on a slow connection.")
+    var responseDelay: Double = 0
+
+    func validate() throws {
+        guard (0...60).contains(responseDelay) else {
+            throw ValidationError("--response-delay must be from 0 to 60 seconds.")
+        }
+    }
+
     func run() async throws {
         let app = try await buildApplication(
             hostname: hostname,
@@ -37,7 +46,8 @@ struct AppCommand: AsyncParsableCommand {
             secureCookies: secureCookies,
             jwtSecret: ProcessInfo.processInfo.environment["JWT_SECRET"],
             claimAccountsFor: claimAccounts,
-            mockTransactions: mockTransactions
+            mockTransactions: mockTransactions,
+            responseDelay: .seconds(responseDelay)
         )
         try await app.runService()
     }

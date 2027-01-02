@@ -14,7 +14,8 @@ func buildApplication(
     passwordCost: UInt8 = 12,
     jwtSecret: String? = nil,
     claimAccountsFor claimEmail: String? = nil,
-    mockTransactions: Bool = false
+    mockTransactions: Bool = false,
+    responseDelay: Duration = .zero
 ) async throws -> some ApplicationProtocol {
     var logger = Logger(label: "Banking")
     logger.logLevel = logLevel
@@ -36,6 +37,10 @@ func buildApplication(
         logger.warning("Mock transactions are on. Use only a test database.")
     }
 
+    if responseDelay > .zero {
+        logger.warning("Every response is delayed by \(responseDelay).")
+    }
+
     var app = Application(
         router: try buildRouter(
             templates: templates,
@@ -43,7 +48,8 @@ func buildApplication(
             auth: auth,
             changes: changes,
             cookie: SessionCookie(secure: secureCookies),
-            mockTransactions: mockTransactions
+            mockTransactions: mockTransactions,
+            responseDelay: responseDelay
         ),
         configuration: .init(
             address: .hostname(hostname, port: port),
@@ -68,11 +74,15 @@ func buildRouter(
     auth: AuthService,
     changes: AccountChanges,
     cookie: SessionCookie,
-    mockTransactions: Bool = false
+    mockTransactions: Bool = false,
+    responseDelay: Duration = .zero
 ) throws -> Router<AppRequestContext> {
     let router = Router(context: AppRequestContext.self)
     router.addMiddleware {
         LogRequestsMiddleware(.info)
+    }
+    if responseDelay > .zero {
+        router.add(middleware: ResponseDelayMiddleware(delay: responseDelay))
     }
 
     let web = router.group()
