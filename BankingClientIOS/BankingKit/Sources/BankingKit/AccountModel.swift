@@ -17,6 +17,8 @@ public final class AccountModel {
     /// Whether the history has come from the server.
     public private(set) var hasLoaded = false
     public private(set) var hasMore = false
+    /// Why the last attempt to load older transactions failed.
+    public private(set) var loadMoreProblem: String?
     public private(set) var isLive = false
     public private(set) var problem: String?
 
@@ -68,16 +70,18 @@ public final class AccountModel {
         }
     }
 
+    /// Adds the next page of older transactions. Does nothing if one is being loaded already, or if there are no more.
     public func loadMore() async {
         guard hasMore, !isLoadingMore, let last = transactions.last else { return }
         isLoadingMore = true
+        loadMoreProblem = nil
         defer { isLoadingMore = false }
         do {
             let page = try await service.transactions(of: account.id, before: last.id, limit: pageSize)
             transactions += page
             hasMore = page.count == pageSize
         } catch {
-            if !error.isCancellation { problem = error.localizedDescription }
+            loadMoreProblem = error.localizedDescription
         }
     }
 

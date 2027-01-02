@@ -150,6 +150,50 @@ struct ModelTests {
         #expect(sent.prefix(2) == ["2", "3"])
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func olderPagesAreLoadedOnceAndCanBeRetried() async throws {
+        let isOffline = Mutex(false)
+        let server = FakeServer { request in
+            let path = request.path ?? ""
+            if path == "/api/login" { return (200, tokensJSON("t")) }
+            if path.hasSuffix("/events") || path.contains("/metadata") { return (200, "[]") }
+            guard path.contains("before=") else { return (200, "[\(transactionJSON(id: 5)),\(transactionJSON(id: 4))]") }
+            if isOffline.withLock({ $0 }) { throw URLError(.notConnectedToInternet) }
+            // Long enough for a second request to overlap with this one.
+            try await Task.sleep(for: .milliseconds(20))
+            return path.contains("before=4")
+                ? (200, "[\(transactionJSON(id: 3)),\(transactionJSON(id: 2))]") : (200, "[\(transactionJSON(id: 1))]")
+        }
+        let service = server.service()
+        try await service.signIn(email: "a@b.c", password: "password")
+        let account = Account(id: accountID, owner: "Anna", currency: "USD", createdAt: .now)
+        let model = AccountModel(account: account, service: service, storage: memoryStorage(), pageSize: 2)
+        let following = Task { await model.follow() }
+        defer { following.cancel() }
+        while !model.hasLoaded { try await Task.sleep(for: .milliseconds(1)) }
+
+        isOffline.withLock { $0 = true }
+        await model.loadMore()
+        #expect(model.loadMoreProblem != nil)
+        #expect(model.hasMore)
+        #expect(model.transactions.map(\.id) == [5, 4])
+
+        isOffline.withLock { $0 = false }
+        async let first: Void = model.loadMore()
+        async let second: Void = model.loadMore()
+        _ = await (first, second)
+        #expect(model.loadMoreProblem == nil)
+        #expect(model.transactions.map(\.id) == [5, 4, 3, 2])
+
+        await model.loadMore()
+        #expect(!model.hasMore)
+        await model.loadMore()
+        #expect(model.transactions.map(\.id) == [5, 4, 3, 2, 1])
+        let path = "/api/accounts/\(accountID)/transactions?limit=2&before="
+        #expect(server.requests(to: path + "4").count == 2)
+        #expect(server.requests(to: path + "2").count == 1)
+    }
+
     @Test func eventsAreAppliedOnce() throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

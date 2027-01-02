@@ -55,7 +55,9 @@ struct AccountView: View {
                     .accessibilityHint("Edits the category and note")
                 }
                 if model.hasMore {
-                    Button("Show older") { Task { await model.loadMore() } }
+                    OlderTransactionsRow(problem: model.loadMoreProblem) { Task { await model.loadMore() } }
+                        // A new row for each page, so that it loads the next one even if it never leaves the screen.
+                        .id(model.transactions.last?.id)
                 }
             }
         }
@@ -91,6 +93,26 @@ struct BalanceText: View {
             Text(Money.format(balance.amountMinor, currency: balance.currency))
         } else {
             Text(verbatim: "–").accessibilityLabel("Balance not loaded")
+        }
+    }
+}
+
+/// The last row of the history while there is more. Loads the next page when it is scrolled into view.
+private struct OlderTransactionsRow: View {
+    let problem: String?
+    let load: () -> Void
+
+    var body: some View {
+        if let problem {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(problem).foregroundStyle(.red)
+                Button("Try again", action: load)
+            }
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Loading older transactions")
+                .onAppear(perform: load)
         }
     }
 }

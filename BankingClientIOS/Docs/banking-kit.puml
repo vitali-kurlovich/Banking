@@ -34,6 +34,7 @@ package "BankingKit" as Kit {
     + metadata : [Int: TransactionMetadata]
     + hasLoaded : Bool
     + hasMore : Bool
+    + loadMoreProblem : String?
     + isLive : Bool
     + problem : String?
     + follow(retryDelay)
