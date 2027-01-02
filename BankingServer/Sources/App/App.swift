@@ -25,6 +25,9 @@ struct AppCommand: AsyncParsableCommand {
     @Option(help: "Give accounts created before login existed to the user with this email, then start.")
     var claimAccounts: String?
 
+    @Flag(help: "Let users fill their accounts with random transactions through the API. Only for testing.")
+    var mockTransactions = false
+
     func run() async throws {
         let app = try await buildApplication(
             hostname: hostname,
@@ -33,7 +36,8 @@ struct AppCommand: AsyncParsableCommand {
             logLevel: logLevel,
             secureCookies: secureCookies,
             jwtSecret: ProcessInfo.processInfo.environment["JWT_SECRET"],
-            claimAccountsFor: claimAccounts
+            claimAccountsFor: claimAccounts,
+            mockTransactions: mockTransactions
         )
         try await app.runService()
     }

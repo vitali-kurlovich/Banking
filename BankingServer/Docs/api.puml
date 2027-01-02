@@ -160,6 +160,18 @@ map "POST /api/transfers" as createTransfer {
 
 }
 
+package "Testing" {
+map "POST /api/accounts/{id}/mock-transactions" as createMockTransactions {
+  operation => createMockTransactions
+  login => Bearer token
+  path id => UUID
+  body => CreateMockTransactions
+  201 => [Transaction]
+  errors => 400, 401, 404, 409, 413, 415
+}
+
+}
+
 package "System" {
 map "GET /health" as getHealth {
   operation => getHealth
@@ -222,6 +234,10 @@ map "CreateTransfer" as CreateTransfer {
   amountMinor => AmountMinor (1–9007199254740991)
 }
 
+map "CreateMockTransactions" as CreateMockTransactions {
+  count => integer (1–100)
+}
+
 map "TransactionKind" as TransactionKind {
   one of => deposit, transfer_out, transfer_in
 }
@@ -272,6 +288,8 @@ getBalance::200 --> AccountBalance
 createDeposit::body --> CreateDeposit
 createDeposit::201 --> Transaction
 listTransactions::200 --> Transaction
+createMockTransactions::body --> CreateMockTransactions
+createMockTransactions::201 --> Transaction
 getTransactionMetadata::200 --> TransactionMetadata
 setTransactionMetadata::body --> SetTransactionMetadata
 setTransactionMetadata::200 --> TransactionMetadata

@@ -9,11 +9,12 @@ import HummingbirdTesting
 /// Uses the cheapest password hashing, which would be unsafe outside tests.
 func testApplication(
     _ database: DatabaseLocation = .memory,
-    jwtSecret: String? = nil
+    jwtSecret: String? = nil,
+    mockTransactions: Bool = false
 ) async throws -> some ApplicationProtocol {
     try await buildApplication(
         hostname: "127.0.0.1", port: 0, database: database, logLevel: .critical, passwordCost: 4,
-        jwtSecret: jwtSecret)
+        jwtSecret: jwtSecret, mockTransactions: mockTransactions)
 }
 
 /// Sends both credentials: the JWT for the API and the session cookie for the web pages.

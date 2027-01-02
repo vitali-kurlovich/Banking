@@ -31,6 +31,7 @@ swift test
 | GET    | `/api/accounts/:id/balance`      | Balance of one account            |
 | POST   | `/api/accounts/:id/deposits`     | Adds money to an account          |
 | POST   | `/api/transfers`                 | Moves money between two accounts  |
+| POST   | `/api/accounts/:id/mock-transactions` | Adds random transactions, for testing |
 | GET    | `/api/accounts/:id/transactions` | Account history, newest first     |
 | GET    | `/api/accounts/:id/metadata?lastUpdate=` | All categories and notes, or those saved since a time |
 | GET    | `/api/accounts/:id/transactions/:transactionId/metadata` | A transaction's category and note |
@@ -63,6 +64,19 @@ A refused payment does not use up its key. Reusing a key for a different payment
 Change balances only through `Sources/App/Transactions/Ledger.swift`, which keeps them in step with the history.
 
 HTML pages are added in `Sources/App/Web/WebController.swift`; API routes start in the OpenAPI document.
+
+## Mock transactions
+
+To fill an account with random deposits and transfers, start the server with `--mock-transactions`. Without it, this
+request returns 404.
+
+```sh
+swift run App --mock-transactions --database test.sqlite
+curl -X POST localhost:8080/api/accounts/$ID/mock-transactions -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"count":20}'
+```
+
+Each request makes up to 100. Transfers go only between your own accounts with the same currency, so with one account
+there are only deposits. They are ordinary transactions and cannot be removed, so use a separate database.
 
 ## Live updates
 
