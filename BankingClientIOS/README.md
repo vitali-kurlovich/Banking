@@ -24,9 +24,9 @@ Both are Swift packages that are tested without a simulator. `BankingAPI` does n
 changes. Models and screens take the one they need, or `any BankingServiceProtocol` if they need both; only `BankingApp`
 creates the real `BankingService`.
 
-Accounts and history are also saved on the device with SwiftData (`BankingStorage`), so they appear at once and can be
-read offline. The server's answers replace this copy, and it is erased when the session ends. Transactions are shown only
-from this copy: `AccountModel` saves what the server sends, then reads it back.
+Accounts, balances, categories and notes are also saved on the device with SwiftData (`BankingStorage`), so accounts and
+balances appear at once and can be read offline. The server's answers replace this copy, and it is erased when the session
+ends. Transactions are not saved: `AccountModel` keeps them in memory and loads them again each time.
 
 The API client is generated on every build from the server's `openapi.yaml`, which `BankingAPI` links to. A change there
 that the app does not handle is a compile error.

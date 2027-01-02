@@ -26,32 +26,24 @@ struct StorageTests {
     }
 
     @Test func survivesARestart() throws {
-        try withDirectory { directory in
-            var transfer = try transaction(id: 2, amount: -100)
-            transfer.kind = .transferOut
-            transfer.transferId = UUID()
-            transfer.counterpartyId = ben.id
-            let deposit = try transaction(id: 1)
+        try withDirectory { directory throws in
             let gift = metadata(2, "Gift", "For Ben")
 
             let storage = BankingStorage(container: BankingStorage.container(directory: directory))
             // The dates are equal, so only the saved position keeps the order.
             storage.replaceAccounts(with: [ben, anna])
-            try storage.save([deposit, transfer])
             storage.save([gift], of: accountID)
 
             let reopened = BankingStorage(container: BankingStorage.container(directory: directory))
             #expect(reopened.accounts() == [ben, anna])
-            #expect(reopened.transactions(of: anna) == [transfer, deposit])
-            #expect(reopened.transactions(of: ben).isEmpty)
             #expect(reopened.metadata(of: accountID) == [2: gift])
             #expect(reopened.metadata(of: ben.id).isEmpty)
             #expect(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
         }
     }
 
-    /// Categories and notes used to be saved in the transactions, and every account had a balance.
-    @Test func fileOfThePreviousVersionIsKept() throws {
+    /// Transactions used to be saved, with their categories and notes, and every account had a balance.
+    @Test func fileOfThePreviousVersionIsKeptWithoutTransactions() throws {
         try withDirectory { directory in
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             do {
@@ -67,9 +59,13 @@ struct StorageTests {
             let storage = BankingStorage(container: BankingStorage.container(directory: directory))
             #expect(storage.accounts() == [anna])
             #expect(storage.balances() == [accountID: Amount(amountMinor: 5, currency: "USD")])
-            #expect(storage.transactions(of: anna).map(\.id) == [1])
             storage.save([metadata(1, "Food")], of: accountID)
             #expect(storage.metadata(of: accountID) == [1: metadata(1, "Food")])
+            for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+                let data = try Data(contentsOf: file)
+                #expect(data.range(of: Data("ZSTOREDTRANSACTION".utf8)) == nil, "table: \(file.lastPathComponent)")
+                #expect(data.range(of: Data("Lunch".utf8)) == nil, "row: \(file.lastPathComponent)")
+            }
         }
     }
 
@@ -86,11 +82,6 @@ struct StorageTests {
     @Test func serverAnswersReplaceWhatIsSaved() throws {
         let storage = memoryStorage()
         storage.replaceAccounts(with: [anna, ben])
-        try storage.save([try transaction(id: 1), try transaction(id: 2)])
-
-        try storage.replaceTransactions(of: accountID, with: [try transaction(id: 3), try transaction(id: 2)])
-        #expect(storage.transactions(of: anna).map(\.id) == [3, 2])
-
         storage.save([metadata(2, "Food"), metadata(3, "Gift")], of: accountID)
         storage.save([metadata(2, "Travel", "Train")], of: accountID)
         #expect(storage.metadata(of: accountID) == [2: metadata(2, "Travel", "Train"), 3: metadata(3, "Gift")])
@@ -104,7 +95,6 @@ struct StorageTests {
         storage.replaceAccounts(with: [ben])
         #expect(storage.balances().isEmpty)
         #expect(storage.accounts() == [ben])
-        #expect(storage.transactions(of: anna).isEmpty)
         #expect(storage.metadata(of: accountID).isEmpty)
     }
 
@@ -112,17 +102,14 @@ struct StorageTests {
         let container = BankingStorage.inMemoryContainer()
         let old = BankingStorage(container: container)
         old.replaceAccounts(with: [anna])
-        try old.save([try transaction(id: 1)])
         old.save([metadata(1, "Food")], of: accountID)
         old.erase()
         // An answer that was still on its way at sign-out.
         old.replaceAccounts(with: [anna])
-        try old.save([try transaction(id: 1)])
         old.save([metadata(1, "Food")], of: accountID)
 
         let next = BankingStorage(container: container)
         #expect(next.accounts().isEmpty)
-        #expect(next.transactions(of: anna).isEmpty)
         #expect(next.metadata(of: accountID).isEmpty)
     }
 
@@ -145,22 +132,6 @@ struct StorageTests {
             next.replaceAccounts(with: [ben])
             #expect(next.accounts() == [ben])
             #expect(BankingStorage(container: BankingStorage.container(directory: directory)).accounts() == [ben])
-        }
-    }
-
-    @Test func transactionsThatCannotBeSavedAreReported() throws {
-        try withDirectory { directory in
-            let writable = BankingStorage(container: BankingStorage.container(directory: directory))
-            writable.replaceAccounts(with: [anna])
-            try writable.save([try transaction(id: 1)])
-
-            let container = try ModelContainer(
-                for: StoredAccount.self, StoredTransaction.self, StoredMetadata.self,
-                configurations: ModelConfiguration(
-                    url: directory.appending(path: "bank.store"), allowsSave: false, cloudKitDatabase: .none))
-            let storage = BankingStorage(container: container)
-            #expect(throws: StorageError.self) { try storage.save([try transaction(id: 2)]) }
-            #expect(storage.transactions(of: anna).map(\.id) == [1])
         }
     }
 
@@ -216,7 +187,7 @@ struct StorageTests {
         let retrying = Task { await offline.follow(retryDelay: .milliseconds(20)) }
         defer { retrying.cancel() }
         while offline.problem == nil { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(offline.transactions.map(\.id) == [2, 1])
+        #expect(offline.transactions.isEmpty)
         #expect(!offline.hasLoaded)
         #expect(!offline.isLive)
     }

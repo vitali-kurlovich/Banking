@@ -76,18 +76,15 @@ package "BankingKit" as Kit {
   }
 
   package "SwiftData" as Storage {
-    class "BankingStorage\n<size:11>a copy of what the server sent, and the only\n<size:11>accounts and history on disk. Transactions\n<size:11>are shown only from here" as BankingStorage {
+    class "BankingStorage\n<size:11>a copy of what the server sent, and the only\n<size:11>data about accounts on disk. Transactions\n<size:11>are not saved" as BankingStorage {
       + init(container: ModelContainer)
       + {static} container(serverURL: URL) : ModelContainer
       + erase()
       ~ accounts() : [Account]
-      ~ transactions(of: Account) : [Transaction]
       ~ replaceAccounts(with: [Account])
       ~ balances() : [UUID: Amount]
       ~ save([AccountBalance])
-      ~ replaceTransactions(of: id, with: [Transaction])
       ~ metadata(of: id) : [Int: TransactionMetadata]
-      ~ save([Transaction])
       ~ save([TransactionMetadata], of: id)
     }
     class StoredAccount <<@Model>> {
@@ -97,16 +94,6 @@ package "BankingKit" as Kit {
       ~ balanceMinor : Int64?
       ~ createdAt : Date
       ~ position : Int
-    }
-    class StoredTransaction <<@Model>> {
-      ~ id : Int {unique}
-      ~ accountID : UUID
-      ~ kind : String
-      ~ amountMinor : Int64
-      ~ balanceAfterMinor : Int64
-      ~ transferID : UUID?
-      ~ counterpartyID : UUID?
-      ~ createdAt : Date
     }
     class StoredMetadata <<@Model>> {
       ~ transactionID : Int {unique}
@@ -140,10 +127,8 @@ PaymentModel +-- PaymentState
 AccountsModel --> BankingStorage
 AccountModel --> BankingStorage
 BankingStorage --> StoredAccount
-BankingStorage --> StoredTransaction
 BankingStorage --> StoredMetadata
-StoredAccount "1" .. "0..*" StoredTransaction : accountID
-StoredTransaction "1" .. "0..1" StoredMetadata : transactionID
+StoredAccount "1" .. "0..*" StoredMetadata : accountID
 
 AccountsModel --> BankingServiceQueries
 AccountModel --> BankingServiceQueries
