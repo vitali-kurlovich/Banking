@@ -42,6 +42,11 @@ package "BankingKit" as Kit {
     + apply(TransactionMetadata)
     ~ apply(AccountEvent)
   }
+  struct "TransactionDay\n<size:11>a section of the history" as TransactionDay {
+    + date : Date
+    + transactions : [Transaction]
+    + title(now, calendar, locale) : String
+  }
   class MetadataModel <<@Observable>> {
     + transaction : Transaction
     + state : State
@@ -119,6 +124,7 @@ package "BankingAPI" as API {
 AppSession --> BankingStorage : erases when the\nsession ends
 AccountsView *-- AccountsModel
 AccountView *-- AccountModel
+AccountView ..> TransactionDay : groups the history by
 MetadataView *-- MetadataModel
 PaymentView *-- PaymentModel
 
