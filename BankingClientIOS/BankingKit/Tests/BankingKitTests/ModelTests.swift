@@ -112,7 +112,7 @@ struct ModelTests {
 
         #expect(model.metadata.mapValues(\.category) == [1: "", 2: "Event"])
         #expect(storage.metadata(of: accountID) == model.metadata)
-        #expect(storage.transactions(of: accountID) == model.transactions)
+        #expect(storage.transactions(of: account) == model.transactions)
         let path = "/api/accounts/\(accountID)/metadata"
         #expect(queries.withLock { Array($0.prefix(4)) } == [
             path, "\(path)?lastUpdate=2026-01-01T00:00:02Z", "\(path)?lastUpdate=2026-01-01T00:00:03Z",
@@ -157,14 +157,17 @@ struct ModelTests {
         let transaction = try decoder.decode(Transaction.self, from: Data(transactionJSON(id: 7).utf8))
         let account = Account(
             id: accountID, owner: "Anna", balance: .init(amountMinor: 0, currency: "USD"), createdAt: .now)
-        let model = AccountModel(account: account, service: FakeServer { _ in (500, "") }.service(), storage: memoryStorage())
-        model.apply(.transaction(transaction))
-        model.apply(.transaction(transaction))
-        model.apply(.balance(.init(amountMinor: 100, currency: "USD")))
-        #expect(model.transactions.map(\.id) == [7])
+        let storage = memoryStorage()
+        let model = AccountModel(account: account, service: FakeServer { _ in (500, "") }.service(), storage: storage)
+        // Saved already, so the model has to read it from there.
+        try storage.save([try decoder.decode(Transaction.self, from: Data(transactionJSON(id: 6).utf8))])
+        try model.apply(.transaction(transaction))
+        try model.apply(.transaction(transaction))
+        try model.apply(.balance(.init(amountMinor: 100, currency: "USD")))
+        #expect(model.transactions.map(\.id) == [7, 6])
         #expect(model.account.balance.amountMinor == 100)
 
-        model.apply(.metadata(.init(transactionId: 7, accountId: accountID, category: "Food", note: "")))
+        try model.apply(.metadata(.init(transactionId: 7, accountId: accountID, category: "Food", note: "")))
         model.apply(TransactionMetadata(transactionId: 8, accountId: accountID, category: "Other", note: ""))
         // Kept for when an older page with transaction 8 is loaded.
         #expect(model.metadata.mapValues(\.category) == [7: "Food", 8: "Other"])

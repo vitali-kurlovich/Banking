@@ -2,11 +2,13 @@ import BankingAPI
 import Foundation
 import Observation
 
-/// One account with its history, kept up to date by the server. Starts with what is saved on this device.
+/// One account with its history, kept up to date by the server.
+///
+/// Transactions are always read from the storage: what the server sends is saved there first.
 @MainActor @Observable
 public final class AccountModel {
     public private(set) var account: Account
-    /// Newest first.
+    /// Newest first, as saved on this device.
     public private(set) var transactions: [Transaction] = []
     /// Categories and notes by transaction id, also of transactions that are not loaded yet. Cleared ones are empty.
     public private(set) var metadata: [Int: TransactionMetadata] = [:]
@@ -33,8 +35,8 @@ public final class AccountModel {
     /// Loads the history, then follows changes until cancelled. Reconnects when the connection is lost.
     public func follow(retryDelay: Duration = .seconds(3)) async {
         defer { isLive = false }
-        if !hasLoaded, transactions.isEmpty {
-            transactions = storage.transactions(of: account.id)
+        if !hasLoaded {
+            readTransactions()
             metadata = storage.metadata(of: account.id)
         }
         while !Task.isCancelled {
@@ -45,7 +47,7 @@ public final class AccountModel {
                 for try await event in try await service.events(of: account.id, after: transactions.first?.id ?? 0) {
                     isLive = true
                     problem = nil
-                    apply(event)
+                    try apply(event)
                     // The server does not send metadata saved while disconnected, so look once per connection.
                     if !isSynced {
                         try await loadMissedMetadata()
@@ -68,8 +70,8 @@ public final class AccountModel {
         defer { isLoadingMore = false }
         do {
             let page = try await service.transactions(of: account.id, before: last.id, limit: pageSize)
-            transactions += page
-            storage.save(page)
+            try storage.save(page)
+            readTransactions()
             hasMore = page.count == pageSize
         } catch {
             if !error.isCancellation { problem = error.localizedDescription }
@@ -78,11 +80,15 @@ public final class AccountModel {
 
     private func loadFirstPage() async throws {
         let page = try await service.transactions(of: account.id, limit: pageSize)
-        transactions = page
-        storage.replaceTransactions(of: account.id, with: page)
+        try storage.replaceTransactions(of: account.id, with: page)
+        readTransactions()
         hasMore = page.count == pageSize
         hasLoaded = true
         problem = nil
+    }
+
+    private func readTransactions() {
+        transactions = storage.transactions(of: account)
     }
 
     /// Gets the categories and notes saved since the last ones received, or all of them the first time.
@@ -110,13 +116,14 @@ public final class AccountModel {
         storage.save(changed, of: account.id)
     }
 
-    func apply(_ event: AccountEvent) {
+    /// Throws if a transaction cannot be saved. Reconnecting then gets it again.
+    func apply(_ event: AccountEvent) throws {
         switch event {
         case .transaction(let transaction):
             // Ids only increase, so anything else has been received already.
             guard transaction.id > transactions.first?.id ?? 0 else { return }
-            transactions.insert(transaction, at: 0)
-            storage.save([transaction])
+            try storage.save([transaction])
+            readTransactions()
         case .balance(let balance):
             account.balance = balance
             storage.setBalance(balance.amountMinor, of: account.id)

@@ -37,13 +37,13 @@ struct StorageTests {
             let storage = BankingStorage(container: BankingStorage.container(directory: directory))
             // The dates are equal, so only the saved position keeps the order.
             storage.replaceAccounts(with: [ben, anna])
-            storage.save([deposit, transfer])
+            try storage.save([deposit, transfer])
             storage.save([gift], of: accountID)
 
             let reopened = BankingStorage(container: BankingStorage.container(directory: directory))
             #expect(reopened.accounts() == [ben, anna])
-            #expect(reopened.transactions(of: accountID) == [transfer, deposit])
-            #expect(reopened.transactions(of: ben.id).isEmpty)
+            #expect(reopened.transactions(of: anna) == [transfer, deposit])
+            #expect(reopened.transactions(of: ben).isEmpty)
             #expect(reopened.metadata(of: accountID) == [2: gift])
             #expect(reopened.metadata(of: ben.id).isEmpty)
             #expect(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
@@ -66,7 +66,7 @@ struct StorageTests {
             }
             let storage = BankingStorage(container: BankingStorage.container(directory: directory))
             #expect(storage.accounts() == [anna])
-            #expect(storage.transactions(of: accountID).map(\.id) == [1])
+            #expect(storage.transactions(of: anna).map(\.id) == [1])
             storage.save([metadata(1, "Food")], of: accountID)
             #expect(storage.metadata(of: accountID) == [1: metadata(1, "Food")])
         }
@@ -85,10 +85,10 @@ struct StorageTests {
     @Test func serverAnswersReplaceWhatIsSaved() throws {
         let storage = memoryStorage()
         storage.replaceAccounts(with: [anna, ben])
-        storage.save([try transaction(id: 1), try transaction(id: 2)])
+        try storage.save([try transaction(id: 1), try transaction(id: 2)])
 
-        storage.replaceTransactions(of: accountID, with: [try transaction(id: 3), try transaction(id: 2)])
-        #expect(storage.transactions(of: accountID).map(\.id) == [3, 2])
+        try storage.replaceTransactions(of: accountID, with: [try transaction(id: 3), try transaction(id: 2)])
+        #expect(storage.transactions(of: anna).map(\.id) == [3, 2])
 
         storage.save([metadata(2, "Food"), metadata(3, "Gift")], of: accountID)
         storage.save([metadata(2, "Travel", "Train")], of: accountID)
@@ -98,7 +98,7 @@ struct StorageTests {
         #expect(storage.accounts().map(\.balance.amountMinor) == [99, 7])
         storage.replaceAccounts(with: [ben])
         #expect(storage.accounts() == [ben])
-        #expect(storage.transactions(of: accountID).isEmpty)
+        #expect(storage.transactions(of: anna).isEmpty)
         #expect(storage.metadata(of: accountID).isEmpty)
     }
 
@@ -106,17 +106,17 @@ struct StorageTests {
         let container = BankingStorage.inMemoryContainer()
         let old = BankingStorage(container: container)
         old.replaceAccounts(with: [anna])
-        old.save([try transaction(id: 1)])
+        try old.save([try transaction(id: 1)])
         old.save([metadata(1, "Food")], of: accountID)
         old.erase()
         // An answer that was still on its way at sign-out.
         old.replaceAccounts(with: [anna])
-        old.save([try transaction(id: 1)])
+        try old.save([try transaction(id: 1)])
         old.save([metadata(1, "Food")], of: accountID)
 
         let next = BankingStorage(container: container)
         #expect(next.accounts().isEmpty)
-        #expect(next.transactions(of: accountID).isEmpty)
+        #expect(next.transactions(of: anna).isEmpty)
         #expect(next.metadata(of: accountID).isEmpty)
     }
 
@@ -139,6 +139,22 @@ struct StorageTests {
             next.replaceAccounts(with: [ben])
             #expect(next.accounts() == [ben])
             #expect(BankingStorage(container: BankingStorage.container(directory: directory)).accounts() == [ben])
+        }
+    }
+
+    @Test func transactionsThatCannotBeSavedAreReported() throws {
+        try withDirectory { directory in
+            let writable = BankingStorage(container: BankingStorage.container(directory: directory))
+            writable.replaceAccounts(with: [anna])
+            try writable.save([try transaction(id: 1)])
+
+            let container = try ModelContainer(
+                for: StoredAccount.self, StoredTransaction.self, StoredMetadata.self,
+                configurations: ModelConfiguration(
+                    url: directory.appending(path: "bank.store"), allowsSave: false, cloudKitDatabase: .none))
+            let storage = BankingStorage(container: container)
+            #expect(throws: StorageError.self) { try storage.save([try transaction(id: 2)]) }
+            #expect(storage.transactions(of: anna).map(\.id) == [1])
         }
     }
 

@@ -74,12 +74,12 @@ package "BankingKit" as Kit {
   }
 
   package "SwiftData" as Storage {
-    class "BankingStorage\n<size:11>a copy of what the server sent, and the only\n<size:11>accounts and history on disk" as BankingStorage {
+    class "BankingStorage\n<size:11>a copy of what the server sent, and the only\n<size:11>accounts and history on disk. Transactions\n<size:11>are shown only from here" as BankingStorage {
       + init(container: ModelContainer)
       + {static} container(serverURL: URL) : ModelContainer
       + erase()
       ~ accounts() : [Account]
-      ~ transactions(of: id) : [Transaction]
+      ~ transactions(of: Account) : [Transaction]
       ~ replaceAccounts(with: [Account])
       ~ setBalance(balanceMinor, of: id)
       ~ replaceTransactions(of: id, with: [Transaction])

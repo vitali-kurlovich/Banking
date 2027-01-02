@@ -87,10 +87,12 @@ final class StoredMetadata {
     }
 }
 
-/// A copy of the signed-in user's accounts and history on this device, to show before the server answers.
+/// A copy of the signed-in user's accounts and history on this device. The app shows transactions only from here, and
+/// accounts and metadata until the server answers.
 ///
 /// The server is always right: whatever it sends replaces what is here. Losing the copy does no harm, so failures to
-/// save are ignored. Use a new instance for each sign-in, and `erase()` it when the session ends.
+/// save are ignored, except for transactions, which could not be shown. Use a new instance for each sign-in, and
+/// `erase()` it when the session ends.
 @MainActor
 public final class BankingStorage {
     private let context: ModelContext
@@ -144,10 +146,9 @@ public final class BankingStorage {
         fetch(FetchDescriptor<StoredAccount>(sortBy: [SortDescriptor(\.position)])).map(\.account)
     }
 
-    /// Newest first, without gaps. Empty if the account is not saved, because its currency is needed.
-    func transactions(of id: UUID) -> [Transaction] {
-        guard let currency = storedAccount(id)?.currency else { return [] }
-        return fetch(stored(of: id)).compactMap { $0.transaction(currency: currency) }
+    /// Newest first, without gaps.
+    func transactions(of account: Account) -> [Transaction] {
+        fetch(stored(of: account.id)).compactMap { $0.transaction(currency: account.balance.currency) }
     }
 
     /// By transaction id. Can include transactions that are not saved.
@@ -186,8 +187,8 @@ public final class BankingStorage {
     }
 
     /// Replaces an account's history with its newest page, because there could be a gap between it and older ones.
-    func replaceTransactions(of id: UUID, with page: [Transaction]) {
-        change {
+    func replaceTransactions(of id: UUID, with page: [Transaction]) throws {
+        try changeOrThrow {
             let ids = Set(page.map(\.id))
             for old in fetch(stored(of: id)) where !ids.contains(old.id) { context.delete(old) }
             insert(page)
@@ -195,8 +196,8 @@ public final class BankingStorage {
     }
 
     /// Adds transactions next to those already saved.
-    func save(_ transactions: [Transaction]) {
-        change { insert(transactions) }
+    func save(_ transactions: [Transaction]) throws {
+        try changeOrThrow { insert(transactions) }
     }
 
     /// Adds or replaces metadata of one account's transactions.
@@ -266,8 +267,21 @@ public final class BankingStorage {
     }
 
     private func change(_ work: () -> Void) {
+        try? changeOrThrow(work)
+    }
+
+    private func changeOrThrow(_ work: () -> Void) throws {
         guard !isErased else { return }
         work()
-        do { try context.save() } catch { context.rollback() }
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw StorageError()
+        }
     }
+}
+
+struct StorageError: LocalizedError {
+    var errorDescription: String? { "The history could not be saved on this device." }
 }
