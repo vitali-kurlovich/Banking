@@ -2,6 +2,19 @@ import BankingAPI
 import Foundation
 import Observation
 
+
+
+struct AccountsRepository {
+    private let service: any BankingServiceQueries
+    private let storage: BankingStorage
+    
+    init(service: any BankingServiceQueries, storage: BankingStorage) {
+        self.service = service
+        self.storage = storage
+    }
+}
+
+
 /// The user's accounts, oldest first.
 @MainActor @Observable
 public final class AccountsModel {
