@@ -12,6 +12,8 @@ struct APIHandler: APIProtocol {
     let fluent: Fluent
     let ledger: Ledger
     let auth: AuthService
+    /// Nil if they are turned off.
+    let mockTransactions: MockTransactions?
 
     func getHealth(_ input: Operations.GetHealth.Input) async throws -> Operations.GetHealth.Output {
         .ok(.init(body: .json(.init(status: "ok"))))
@@ -120,6 +122,18 @@ struct APIHandler: APIProtocol {
             headers: .init(idempotencyReplayed: payment.isRepeat),
             body: .json(try .init(payment.transaction, in: account))
         ))
+    }
+
+    func createMockTransactions(
+        _ input: Operations.CreateMockTransactions.Input
+    ) async throws -> Operations.CreateMockTransactions.Output {
+        guard let mockTransactions else {
+            throw HTTPError(.notFound, message: "Mock transactions are off. Start the server with --mock-transactions.")
+        }
+        let body = switch input.body { case .json(let body): body }
+        let account = try await ownAccount(input.path.id)
+        let made = try await mockTransactions.make(body.count, in: account, of: APIAuth.require().user)
+        return .created(.init(body: .json(try made.map { try .init($0, in: account) })))
     }
 
     func listTransactions(

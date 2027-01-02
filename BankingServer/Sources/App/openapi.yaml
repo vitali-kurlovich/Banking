@@ -19,6 +19,7 @@ tags:
   - name: Login
   - name: Accounts
   - name: Transactions
+  - name: Testing
   - name: System
 paths:
   /health:
@@ -347,6 +348,51 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/accounts/{id}/mock-transactions:
+    post:
+      operationId: createMockTransactions
+      summary: Fill an account with random transactions
+      description: |
+        For testing. Works only if the server was started with `--mock-transactions`; otherwise returns 404.
+
+        Makes deposits of 1 to 500 units of the currency. If you have other accounts in the same currency, also makes
+        transfers to and from them, which change their balances too. They are ordinary transactions with the
+        current time, and cannot be removed. Every request adds more, also when repeated. If one fails, those before it
+        are kept.
+      tags: [Testing]
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMockTransactions"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "201":
+          description: The account's new transactions, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: The account does not exist or belongs to someone else, or mock transactions are off
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
   /api/accounts/{id}/transactions/{transactionId}/metadata:
     get:
       operationId: getTransactionMetadata
@@ -727,6 +773,16 @@ components:
           $ref: "#/components/schemas/UUID"
         amountMinor:
           $ref: "#/components/schemas/AmountMinor"
+    CreateMockTransactions:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: How many transactions to make
+          examples: [20]
     TransactionKind:
       type: string
       enum: [deposit, transfer_out, transfer_in]

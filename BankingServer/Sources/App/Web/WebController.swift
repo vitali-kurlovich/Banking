@@ -14,6 +14,8 @@ struct WebController: Sendable {
     let cookie: SessionCookie
     let fluent: Fluent
     let ledger: Ledger
+    /// Nil if they are turned off. The account page then has no form for them.
+    let mockTransactions: MockTransactions?
 
     func addRoutes(to group: RouterGroup<AppRequestContext>) {
         group.group("accounts")
@@ -24,6 +26,7 @@ struct WebController: Sendable {
             .get(":id/events", use: events)
             .post(":id/deposits", use: deposit)
             .post(":id/transfers", use: transfer)
+            .post(":id/mock-transactions", use: makeMockTransactions)
             .get(":id/transactions/:transactionId", use: metadata)
             .post(":id/transactions/:transactionId", use: saveMetadata)
     }
@@ -80,6 +83,7 @@ struct WebController: Sendable {
             case "account": "Account created."
             case "deposit": "Deposit complete."
             case "transfer": "Transfer complete."
+            case "mock": "Mock transactions added."
             case "metadata": "Category and note saved."
             case "repeat": "This payment was already made, so it was not sent again."
             default: nil
@@ -149,6 +153,25 @@ struct WebController: Sendable {
         }
     }
 
+    @Sendable func makeMockTransactions(_ request: Request, context: AppRequestContext) async throws -> Response {
+        guard let mockTransactions else { throw HTTPError(.notFound, message: "Mock transactions are turned off.") }
+        let account = try await findAccount(context)
+        let form = try await request.decodeForm(MockForm.self, context: context)
+        do {
+            let count = Int(form.count.trimmingCharacters(in: .whitespaces))
+            guard let count, (1...MockTransactions.maxCount).contains(count) else {
+                throw HTTPError(
+                    .badRequest, message: "Enter a whole number from 1 to \(MockTransactions.maxCount)")
+            }
+            _ = try await mockTransactions.make(count, in: account, of: context.requireUser())
+            return .redirect(to: "/accounts/\(try account.requireID())?done=mock", type: .normal)
+        } catch let error as HTTPError where error.status.code < 500 {
+            // Read again, because payments made before the error have changed the balance.
+            return try await accountPage(try await findAccount(context), context, mock: form, mockError: error)
+                .response(from: request, context: context)
+        }
+    }
+
     private func accountPage(
         _ account: Account,
         _ context: AppRequestContext,
@@ -157,7 +180,9 @@ struct WebController: Sendable {
         deposit: DepositForm? = nil,
         depositError: HTTPError? = nil,
         transfer: TransferForm? = nil,
-        transferError: HTTPError? = nil
+        transferError: HTTPError? = nil,
+        mock: MockForm? = nil,
+        mockError: HTTPError? = nil
     ) async throws -> HTML {
         let id = try account.requireID()
         let currency = account.currency
@@ -190,6 +215,9 @@ struct WebController: Sendable {
             transferTo: transfer?.to ?? "",
             transferAmount: transfer?.amount ?? "",
             transferError: transferError?.body,
+            mock: mockTransactions.map { _ in
+                .init(count: mock?.count ?? "20", maxCount: String(MockTransactions.maxCount), error: mockError?.body)
+            },
             ownAccounts: try ownAccounts.map { .init(id: try $0.requireID().uuidString, owner: $0.owner) },
             transactions: try shown.map { transaction in
                 let transactionID = try transaction.requireID()
@@ -209,7 +237,7 @@ struct WebController: Sendable {
             older: history.count > Self.pageSize ? try shown.last.map { String(try $0.requireID()) } : nil,
             userEmail: user.email
         )
-        return try templates.page("account", page, status: (depositError ?? transferError)?.status ?? .ok)
+        return try templates.page("account", page, status: (depositError ?? transferError ?? mockError)?.status ?? .ok)
     }
 
     // MARK: - Category and note
@@ -340,6 +368,10 @@ struct TransferForm: Decodable {
     let amount: String
 }
 
+struct MockForm: Decodable {
+    let count: String
+}
+
 struct MetadataForm: Decodable {
     let category: String
     let note: String
@@ -369,6 +401,12 @@ struct AccountPage {
         let owner: String
     }
 
+    struct Mock {
+        let count: String
+        let maxCount: String
+        let error: String?
+    }
+
     struct Row {
         let editPath: String
         let date: String
@@ -394,6 +432,8 @@ struct AccountPage {
     let transferTo: String
     let transferAmount: String
     let transferError: String?
+    /// Nil hides the form for mock transactions.
+    let mock: Mock?
     /// The user's other accounts in the same currency, offered as suggestions.
     let ownAccounts: [OwnAccount]
     let transactions: [Row]

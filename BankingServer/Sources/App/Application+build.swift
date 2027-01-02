@@ -13,7 +13,8 @@ func buildApplication(
     secureCookies: Bool = false,
     passwordCost: UInt8 = 12,
     jwtSecret: String? = nil,
-    claimAccountsFor claimEmail: String? = nil
+    claimAccountsFor claimEmail: String? = nil,
+    mockTransactions: Bool = false
 ) async throws -> some ApplicationProtocol {
     var logger = Logger(label: "Banking")
     logger.logLevel = logLevel
@@ -31,13 +32,18 @@ func buildApplication(
         logger.info("JWT_SECRET is not set. Using a random one, so API clients must refresh their token after a restart.")
     }
 
+    if mockTransactions {
+        logger.warning("Mock transactions are on. Use only a test database.")
+    }
+
     var app = Application(
         router: try buildRouter(
             templates: templates,
             fluent: fluent,
             auth: auth,
             changes: changes,
-            cookie: SessionCookie(secure: secureCookies)
+            cookie: SessionCookie(secure: secureCookies),
+            mockTransactions: mockTransactions
         ),
         configuration: .init(
             address: .hostname(hostname, port: port),
@@ -61,7 +67,8 @@ func buildRouter(
     fluent: Fluent,
     auth: AuthService,
     changes: AccountChanges,
-    cookie: SessionCookie
+    cookie: SessionCookie,
+    mockTransactions: Bool = false
 ) throws -> Router<AppRequestContext> {
     let router = Router(context: AppRequestContext.self)
     router.addMiddleware {
@@ -78,11 +85,13 @@ func buildRouter(
     }
     LoginController(templates: templates, auth: auth, cookie: cookie).addRoutes(to: web)
     let ledger = Ledger(fluent: fluent, changes: changes)
-    WebController(templates: templates, auth: auth, cookie: cookie, fluent: fluent, ledger: ledger)
-        .addRoutes(to: web)
+    let mock = mockTransactions ? MockTransactions(ledger: ledger) : nil
+    WebController(
+        templates: templates, auth: auth, cookie: cookie, fluent: fluent, ledger: ledger, mockTransactions: mock
+    ).addRoutes(to: web)
 
     // Every route in openapi.yaml, including /health.
-    try APIHandler(fluent: fluent, ledger: ledger, auth: auth).registerHandlers(
+    try APIHandler(fluent: fluent, ledger: ledger, auth: auth, mockTransactions: mock).registerHandlers(
         on: router.group().add(middleware: APIErrorMiddleware()),
         configuration: .init(jsonEncodingOptions: [.sortedKeys, .withoutEscapingSlashes]),
         middlewares: [APIAuthMiddleware(auth: auth)]

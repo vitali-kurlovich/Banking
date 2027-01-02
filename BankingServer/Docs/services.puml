@@ -62,6 +62,11 @@ package "Payments" as Payments {
     transfer(amount, from: senderID, to: recipientID, key: PaymentKey) : Payment
     history(of: accountID, limit, before) : [AccountTransaction]
   }
+  struct "MockTransactions\n<size:11>random payments for testing" as MockTransactions {
+    ledger : Ledger
+    {static} maxCount : Int
+    make(count, in: Account, of: CurrentUser) : [AccountTransaction]
+  }
   struct "Ledger.Payment" as Payment {
     transaction : AccountTransaction
     isRepeat : Bool
@@ -106,6 +111,7 @@ AccessTokens ..> AccessToken : issues
 AccessTokens ..> AccessTokenPayload : signs, checks
 
 Ledger +-- Payment
+MockTransactions --> Ledger : pays through
 Ledger ..> PaymentKey : reserves first
 Ledger --> AccountChanges : notifies
 AccountEvents --> AccountChanges : subscribes to

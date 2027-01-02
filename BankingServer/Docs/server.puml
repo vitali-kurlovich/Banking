@@ -27,6 +27,7 @@ package "Login" as Login {
 
 package "Payments" as Payments {
   component "**Ledger**\nthe only place that\nchanges balances" as Ledger
+  component "**MockTransactions**\nrandom payments for testing,\noff by default" as MockTransactions
 }
 
 package "Live updates" as Live {
@@ -59,7 +60,10 @@ APIHandler --> AuthService
 AuthService --> AccessTokens
 
 WebController --> Ledger
+WebController --> MockTransactions
 APIHandler --> Ledger
+APIHandler --> MockTransactions
+MockTransactions --> Ledger
 WebController --> AccountEvents
 APIHandler --> AccountEvents
 APIHandler --> AccountListEvents
@@ -71,6 +75,7 @@ AccountListEvents --> AccountChanges : waits for
 
 AuthService --> Data
 Ledger --> Data
+MockTransactions --> Data
 AccountEvents --> Data
 AccountListEvents --> Data
 
